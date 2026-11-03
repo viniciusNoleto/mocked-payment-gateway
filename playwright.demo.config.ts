@@ -3,7 +3,7 @@ import { testDatabaseEnv } from './tests/support/database.ts';
 
 /**
  * Vídeo de apresentação: um único teste e2e longo que passa por todas as telas do painel e grava a tela
- * com o screencast do Playwright. Roda contra o mesmo build dos e2e (`.output-e2e`), mas numa porta e num
+ * com o `recordVideo` do Playwright. Roda contra o mesmo build dos e2e (`.output-e2e`), mas numa porta e num
  * banco próprios (`<POSTGRES_DB>_demo`), esvaziado no começo do teste: o vídeo mostra o gateway recém-instalado.
  *
  *   npm run demo:video                     compila, prepara o banco e grava em videos/
@@ -32,7 +32,9 @@ export default defineConfig({
     deviceScaleFactor: 1,
     locale: 'pt-BR',
     timezoneId: 'America/Sao_Paulo',
-    colorScheme: 'dark',
+    colorScheme: 'light',
+    // Cada ação um pouco mais lenta, para ser acompanhada no vídeo.
+    launchOptions: { slowMo: 60 },
     permissions: ['clipboard-read', 'clipboard-write'],
     trace: 'retain-on-failure',
   },
