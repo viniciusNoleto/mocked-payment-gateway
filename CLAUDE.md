@@ -37,4 +37,10 @@ Gateway Pix mockado em Nuxt 4 (Nitro + h3 v1), Postgres e Drizzle. Visão geral,
 
 ## Comandos
 
-`npm run typecheck`, `npm test`, `npm run db:generate` (após mudar o schema), `npm run db:migrate`.
+`npm run typecheck`, `npm test` (Vitest: `unit` + `domain`), `npm run test:e2e` (Playwright), `npm run db:generate` (após mudar o schema), `npm run db:migrate`.
+
+## Testes
+
+- Lógica pura → `tests/unit/` (projeto `unit`, sem banco). Regra de domínio com banco → `tests/unit/server/domain/` (projeto `domain`, banco `<POSTGRES_DB>_test`, limpo a cada teste).
+- Rota ou tela nova → spec em `tests/e2e/api/` ou `tests/e2e/ui/`, com o cliente criado pela fixture (`merchant`, `hookedMerchant` + `receiver`) e a fila filtrada por `?cliente=`: os specs rodam em paralelo no mesmo banco.
+- Para esperar o worker, `receiver.waitFor` ou `expect.poll`. Espera fixa só para provar que algo *não* chegou (webhook perdido).

@@ -1,6 +1,6 @@
 import type { SupportedLocale } from '#shared/constants/locale';
-import type { DocsPageDefinition, DocsSectionContent } from './types';
-import { errorResponseSample, listEnvelopeSample } from './samples';
+import type { DocsBlock, DocsPageDefinition, DocsSectionContent } from './types';
+import { errorResponseSample, listEnvelopeSample, streamEventSamples, streamSample } from './samples';
 
 type Text = Record<SupportedLocale, string>;
 type BodyField = { name: string; type: string; required?: boolean; text: Text };
@@ -18,8 +18,19 @@ const CHARGE_BODY_EXAMPLE = `{
   "metadata": { "channel": "checkout" }
 }`;
 
+/** Os eventos de `GET /api/events`, na ordem em que costumam chegar. O exemplo é o JSON que vem em `data:`; os vazios não têm. */
+const EVENTS: [string, Text][] = [
+  ['ready', t('Logo que a conexão abre. Daí em diante, o stream já recebe tudo.', 'En cuanto se abre la conexión. Desde ahí, el stream ya recibe todo.', 'As soon as the connection opens. From then on, the stream receives everything.')],
+  ['charge.created', t('Uma cobrança foi criada, já com o `qr_code`. Repetir o `POST` com a mesma `Idempotency-Key` não gera outro. Só existe no stream: não tem webhook.', 'Se creó un cobro, ya con el `qr_code`. Repetir el `POST` con la misma `Idempotency-Key` no genera otro. Solo existe en el stream: no tiene webhook.', 'A charge was created, already with its `qr_code`. Repeating the `POST` with the same `Idempotency-Key` does not send another. Stream only: there is no webhook for it.')],
+  ['charge.paid', t('Um Pix do valor exato pagou a cobrança, no mesmo momento do webhook `charge.paid`. Aqui `pix` é um objeto só; no webhook, é uma lista.', 'Un Pix por el monto exacto pagó el cobro, en el mismo momento del webhook `charge.paid`. Aquí `pix` es un solo objeto; en el webhook, es una lista.', 'A Pix for the exact amount paid the charge, at the same moment as the `charge.paid` webhook. Here `pix` is a single object; in the webhook, it is a list.')],
+  ['charge.expired', t('O prazo (`expires_at`) venceu sem pagamento e o gateway encerrou a cobrança.', 'El plazo (`expires_at`) venció sin pago y el gateway cerró el cobro.', 'The deadline (`expires_at`) passed without payment and the gateway closed the charge.')],
+  ['charge.cancelled', t('A cobrança pendente foi cancelada com `PATCH /api/charges/:txid/cancel`.', 'El cobro pendiente se canceló con `PATCH /api/charges/:txid/cancel`.', 'The pending charge was cancelled with `PATCH /api/charges/:txid/cancel`.')],
+  ['pix.received', t('Chegou um Pix sem cobrança (`txid: null`), transferido direto para a chave. Entra na reconciliação, mas não paga nenhum pedido.', 'Llegó un Pix sin cobro (`txid: null`), transferido directo a la llave. Entra en la conciliación, pero no paga ningún pedido.', 'A Pix arrived without a charge (`txid: null`), sent straight to the key. It counts for reconciliation but pays no order.')],
+  ['ping', t('A cada 20 s, para proxies e o navegador não fecharem a conexão parada. Pode ignorar.', 'Cada 20 s, para que los proxies y el navegador no cierren la conexión inactiva. Puedes ignorarlo.', 'Every 20 s, so proxies and the browser keep the idle connection open. Safe to ignore.')],
+];
+
 /** Só as rotas que os sistemas dos clientes chamam, como na referência de um PSP real. A central e a simulação ficam fora. */
-const GROUPS: { id: string; title: Text; lead?: Text; routes: Route[] }[] = [
+const GROUPS: { id: string; title: Text; lead?: Text; routes: Route[]; after?: (locale: SupportedLocale, origin: string) => DocsBlock[] }[] = [
   {
     id: 'cobrancas',
     title: t('Cobranças', 'Cobros', 'Charges'),
@@ -68,10 +79,43 @@ const GROUPS: { id: string; title: Text; lead?: Text; routes: Route[] }[] = [
   },
   {
     id: 'conta',
-    title: t('Conta e tempo real', 'Cuenta y tiempo real', 'Account and real time'),
+    title: t('Conta', 'Cuenta', 'Account'),
+    lead: t(
+      'Serve para conferir a credencial: se a API key for válida, devolve o cliente dono dela, com a chave Pix e o webhook configurados na central.',
+      'Sirve para verificar la credencial: si la API key es válida, devuelve el cliente dueño de ella, con la llave Pix y el webhook configurados en la central.',
+      'Use it to check the credential: if the API key is valid, it returns the client that owns it, with the Pix key and webhook set up in the center.',
+    ),
     routes: [
-      { method: 'GET', path: '/api/me', text: t('O cliente dono da API key.', 'El cliente dueño de la API key.', 'The client that owns the API key.') },
-      { method: 'GET', path: '/api/events', text: t('Server-Sent Events do cliente: charge.created, charge.paid, charge.expired, charge.cancelled, pix.received.', 'Server-Sent Events del cliente: charge.created, charge.paid, charge.expired, charge.cancelled, pix.received.', 'The client’s Server-Sent Events: charge.created, charge.paid, charge.expired, charge.cancelled, pix.received.') },
+      { method: 'GET', path: '/api/me', text: t('O cliente dono da API key: id, name, pix_key, city, api_key_prefix e a configuração do webhook.', 'El cliente dueño de la API key: id, name, pix_key, city, api_key_prefix y la configuración del webhook.', 'The client that owns the API key: id, name, pix_key, city, api_key_prefix and the webhook settings.') },
+    ],
+  },
+  {
+    id: 'eventos',
+    title: t('Eventos em tempo real', 'Eventos en tiempo real', 'Real-time events'),
+    lead: t(
+      'Um stream de Server-Sent Events com as mudanças do cliente dono da API key, para uma tela acompanhar ao vivo. Cada evento é publicado na mesma transação que mudou o estado e só chega depois do commit. O stream não substitui o [webhook](/docs/webhooks): o que chega com a conexão fechada se perde.',
+      'Un stream de Server-Sent Events con los cambios del cliente dueño de la API key, para que una pantalla lo siga en vivo. Cada evento se publica en la misma transacción que cambió el estado y llega solo después del commit. El stream no sustituye al [webhook](/docs/webhooks): lo que llega con la conexión cerrada se pierde.',
+      'A Server-Sent Events stream with the changes of the API key owner, so a screen can follow along live. Each event is published in the same transaction that changed the state and only arrives after the commit. The stream does not replace the [webhook](/docs/webhooks): whatever happens while the connection is closed is lost.',
+    ),
+    routes: [
+      { method: 'GET', path: '/api/events', text: t('Abre o stream. O `EventSource` do navegador não envia headers: use `fetch` e leia o corpo como stream.', 'Abre el stream. El `EventSource` del navegador no envía headers: usa `fetch` y lee el cuerpo como stream.', 'Opens the stream. The browser’s `EventSource` sends no headers: use `fetch` and read the body as a stream.') },
+    ],
+    after: (locale, origin) => [
+      {
+        type: 'p',
+        text: t(
+          'Cada mensagem tem o nome do evento em `event:` e, em `data:`, um JSON com `id`, `event`, `created_at`, `merchant` (id e nome) e `data`. Se o objeto passar do limite do Postgres, `data` vem só com o `txid`: consulte `GET /api/charges/:txid`.',
+          'Cada mensaje trae el nombre del evento en `event:` y, en `data:`, un JSON con `id`, `event`, `created_at`, `merchant` (id y nombre) y `data`. Si el objeto supera el límite de Postgres, `data` trae solo el `txid`: consulta `GET /api/charges/:txid`.',
+          'Each message carries the event name in `event:` and, in `data:`, a JSON with `id`, `event`, `created_at`, `merchant` (id and name) and `data`. If the object exceeds the Postgres limit, `data` carries only the `txid`: call `GET /api/charges/:txid`.',
+        )[locale],
+      },
+      {
+        type: 'events',
+        head: t('Evento|Quando chega', 'Evento|Cuándo llega', 'Event|When it arrives')[locale].split('|') as [string, string],
+        exampleLabel: t('Exemplo', 'Ejemplo', 'Example')[locale],
+        rows: EVENTS.map(([name, text]) => ({ name, description: text[locale], example: streamEventSamples[name] })),
+      },
+      { type: 'code', lang: 'bash', code: streamSample(origin) },
     ],
   },
 ];
@@ -149,7 +193,7 @@ const COPY = {
   },
 };
 
-export const apiDocs: DocsPageDefinition = () => {
+export const apiDocs: DocsPageDefinition = ({ origin }) => {
   const build = (locale: SupportedLocale) => {
     const copy = COPY[locale];
     const sections: DocsSectionContent[] = [
@@ -180,6 +224,7 @@ export const apiDocs: DocsPageDefinition = () => {
               },
             })),
           },
+          ...(group.after?.(locale, origin) ?? []),
         ],
       })),
       {

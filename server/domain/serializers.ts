@@ -1,5 +1,5 @@
-import type { charges, merchants, pixPayments, webhookDeliveries } from '../db/schema';
-import type { ICentralCharge, ICharge } from '#shared/resources/charge/models/Charge';
+import type { charges, merchants, pixPayments, playgroundWebhooks, webhookDeliveries } from '../db/schema';
+import type { ICentralCharge, ICentralChargeDetail, ICharge } from '#shared/resources/charge/models/Charge';
 import type { EChargeStatus } from '#shared/resources/charge/enums/ChargeStatus';
 import type { EChargeConfirmationSource } from '#shared/resources/charge/enums/ChargeConfirmationSource';
 import type { IPix } from '#shared/resources/pix/models/Pix';
@@ -7,12 +7,15 @@ import type { ICentralMerchant, IMerchant } from '#shared/resources/merchant/mod
 import type { EWebhookAuthMode } from '#shared/resources/webhook/enums/WebhookAuthMode';
 import type { EWebhookPayloadMode } from '#shared/resources/webhook/enums/WebhookPayloadMode';
 import type { EWebhookEvent } from '#shared/resources/webhook/enums/WebhookEvent';
+import type { IPlaygroundWebhook } from '#shared/resources/playground/models/PlaygroundWebhook';
+import type { IPlaygroundCharge } from '#shared/resources/playground/models/PlaygroundCharge';
 import { toIso } from '../utils/api';
 
 export type ChargeRow = typeof charges.$inferSelect;
 export type PixRow = typeof pixPayments.$inferSelect;
 export type MerchantRow = typeof merchants.$inferSelect;
 export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
+export type PlaygroundWebhookRow = typeof playgroundWebhooks.$inferSelect;
 
 export function serializeCharge(row: ChargeRow): ICharge {
   return {
@@ -42,6 +45,11 @@ export function serializeCharge(row: ChargeRow): ICharge {
 /** Cobrança vista pela central: a mesma de sempre, com o cliente dono dela. */
 export function serializeCentralCharge(row: ChargeRow, merchant: Pick<MerchantRow, 'id' | 'name'>): ICentralCharge {
   return { ...serializeCharge(row), merchant: { id: merchant.id, name: merchant.name } };
+}
+
+/** Cobrança consultada na central: com o Pix que a pagou, para mostrar quem pagou. */
+export function serializeCentralChargeDetail(row: ChargeRow, merchant: Pick<MerchantRow, 'id' | 'name'>, pix: PixRow | null): ICentralChargeDetail {
+  return { ...serializeCentralCharge(row, merchant), pix: pix ? serializePix(pix) : null };
 }
 
 export function serializePix(row: PixRow): IPix {
@@ -87,5 +95,26 @@ export function serializeCentralMerchant(row: MerchantRow, counts: MerchantCharg
     simulation_settings: row.simulation_settings,
     pending_charges: counts.pending,
     charges_total: counts.total,
+  };
+}
+
+export function serializePlaygroundWebhook(row: PlaygroundWebhookRow): IPlaygroundWebhook {
+  return {
+    id: row.id,
+    webhook_id: row.webhook_id,
+    delivery_id: row.delivery_id,
+    event: row.event as EWebhookEvent,
+    attempt: row.attempt,
+    duplicate: row.duplicate,
+    payload: row.payload,
+    received_at: row.received_at.toISOString(),
+  };
+}
+
+export function serializePlaygroundCharge(row: ChargeRow, merchant: Pick<MerchantRow, 'id' | 'name'>, pix: PixRow | null, webhooks: PlaygroundWebhookRow[]): IPlaygroundCharge {
+  return {
+    charge: serializeCentralChargeDetail(row, merchant, pix),
+    webhook_url: row.webhook_url!,
+    webhooks: webhooks.map(serializePlaygroundWebhook),
   };
 }

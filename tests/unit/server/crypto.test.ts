@@ -22,3 +22,28 @@ describe('crypto', () => {
     expect(apiKeyPrefix(key)).toBe(`${key.slice(0, 13)}…`);
   });
 });
+
+describe('crypto (more)', () => {
+  it('sha256 is the hex digest', async () => {
+    const { sha256 } = await import('../../../server/utils/crypto');
+    expect(sha256('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  });
+
+  it('randomAlphanumeric respects length and alphabet', async () => {
+    const { randomAlphanumeric } = await import('../../../server/utils/crypto');
+    expect(randomAlphanumeric(64)).toMatch(/^[A-Za-z0-9]{64}$/);
+    expect(randomAlphanumeric(20, '01')).toMatch(/^[01]{20}$/);
+    expect(randomAlphanumeric(0)).toBe('');
+    expect(new Set(Array.from({ length: 20 }, () => randomAlphanumeric(16))).size).toBe(20);
+  });
+
+  it('generates webhook secrets with the whsec_ prefix', async () => {
+    const { generateWebhookSecret } = await import('../../../server/utils/crypto');
+    expect(generateWebhookSecret()).toMatch(/^whsec_[A-Za-z0-9]{32}$/);
+  });
+
+  it('safeEqual rejects same-length different strings', () => {
+    expect(safeEqual('abcd', 'abce')).toBe(false);
+    expect(safeEqual('', '')).toBe(true);
+  });
+});

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookOpen, Coins, FileCode2, Radio, PlugZap, FlaskConical, Users } from '@lucide/vue';
+import { BookOpen, Coins, FileCode2, Gamepad2, Radio, PlugZap, FlaskConical, Users } from '@lucide/vue';
 
 defineEmits<{ navigate: [] }>();
 
@@ -11,6 +11,7 @@ const groups = computed(() => [
     items: [
       { to: '/', label: m.value.nav.live, icon: Coins },
       { to: '/clientes', label: m.value.nav.clients, icon: Users },
+      { to: '/playground', label: m.value.nav.playground, icon: Gamepad2 },
     ],
   },
   {

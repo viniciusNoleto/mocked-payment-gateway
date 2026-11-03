@@ -27,6 +27,8 @@ export enum EApiCode {
   SIMULATION_SETTINGS_UPDATED = 'simulation_settings_updated',
 
   WEBHOOK_SECRET_ROTATED = 'webhook_secret_rotated',
+  WEBHOOK_RECEIVED = 'webhook_received',
+  WEBHOOK_TXID_MISMATCH = 'webhook_txid_mismatch',
 
   MERCHANT_CREATED = 'merchant_created',
   MERCHANT_UPDATED = 'merchant_updated',

@@ -34,6 +34,8 @@ export default defineNuxtConfig({
     centralEnabled: true,
     // URL pública do gateway, usada na URL de location embutida no BR Code.
     publicBaseUrl: 'http://localhost:3000',
+    // Como o próprio servidor se alcança: o worker entrega aqui os webhooks das cobranças do playground.
+    internalBaseUrl: 'http://127.0.0.1:3000',
     // Worker em processo: entrega de webhooks, expiração, auto-pagamento e devoluções.
     workerEnabled: true,
     workerIntervalMs: 1000,
@@ -45,6 +47,9 @@ export default defineNuxtConfig({
   typescript: {
     strict: true,
   },
+
+  // Os testes e2e (Playwright) compilam numa pasta própria: o .nuxt do servidor de desenvolvimento fica intacto.
+  ...(process.env.E2E_BUILD ? { buildDir: '.nuxt-e2e', nitro: { output: { dir: '.output-e2e' } } } : {}),
 
   vite: {
     plugins: [tailwindcss()],

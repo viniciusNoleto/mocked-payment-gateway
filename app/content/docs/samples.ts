@@ -231,3 +231,78 @@ export const listEnvelopeSample = `{
     "meta": { "page": 1, "per_page": 15, "total": 42, "last_page": 3 }
   }
 }`;
+
+const streamMessage = (event: string, data: string) => `{
+  "id": "6b1d2f0e-8c1a-4f53-9a7e-2d4c5b6a7e81",
+  "event": "${event}",
+  "created_at": "2026-10-29T01:39:41.000Z",
+  "merchant": { "id": "0d6f3c2a-…", "name": "Loja Exemplo" },
+  "data": ${data}
+}`;
+
+/** O JSON que vem em `data:` nos eventos de `GET /api/events` que carregam dados (`ready` e `ping` vêm vazios). */
+export const streamEventSamples: Record<string, string> = {
+  'charge.created': streamMessage('charge.created', `{
+    "txid": "xkhbLAu2Uik29v3TL8d4brubbg09FSxJ",
+    "charge": {
+      "txid": "xkhbLAu2Uik29v3TL8d4brubbg09FSxJ",
+      "amount": 4990,
+      "status": "pending",
+      "external_reference": "1042",
+      "qr_code": "00020101021226…6304A1B2",
+      "expires_at": "2026-10-29T02:09:41.000Z"
+    }
+  }`),
+  'charge.paid': streamMessage('charge.paid', `{
+    "txid": "xkhbLAu2Uik29v3TL8d4brubbg09FSxJ",
+    "charge": {
+      "txid": "xkhbLAu2Uik29v3TL8d4brubbg09FSxJ",
+      "amount": 4990,
+      "status": "paid",
+      "paid_at": "2026-10-29T01:39:40.000Z",
+      "e2e_id": "E18236120202610290139s0a1b2c3d4e"
+    },
+    "pix": {
+      "e2e_id": "E18236120202610290139s0a1b2c3d4e",
+      "amount": 4990,
+      "payer": {
+        "name": "Maria Souza",
+        "document": "52998224725",
+        "bank_name": "Nu Pagamentos S.A."
+      },
+      "paid_at": "2026-10-29T01:39:40.000Z"
+    }
+  }`),
+  'charge.expired': streamMessage('charge.expired', `{
+    "txid": "xkhbLAu2Uik29v3TL8d4brubbg09FSxJ",
+    "charge": {
+      "txid": "xkhbLAu2Uik29v3TL8d4brubbg09FSxJ",
+      "amount": 4990,
+      "status": "expired",
+      "expired_at": "2026-10-29T02:09:41.000Z"
+    }
+  }`),
+  'charge.cancelled': streamMessage('charge.cancelled', `{
+    "txid": "xkhbLAu2Uik29v3TL8d4brubbg09FSxJ",
+    "charge": {
+      "txid": "xkhbLAu2Uik29v3TL8d4brubbg09FSxJ",
+      "amount": 4990,
+      "status": "cancelled",
+      "cancelled_at": "2026-10-29T01:52:10.000Z"
+    }
+  }`),
+  'pix.received': streamMessage('pix.received', `{
+    "txid": null,
+    "pix": {
+      "e2e_id": "E00000000202610290141x9y8z7w6v5u",
+      "txid": null,
+      "amount": 1500,
+      "payer": {
+        "name": "João Lima",
+        "document": "39053344705",
+        "bank_name": "Banco do Brasil S.A."
+      },
+      "paid_at": "2026-10-29T01:41:02.000Z"
+    }
+  }`),
+};

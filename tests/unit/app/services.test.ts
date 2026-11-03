@@ -16,6 +16,8 @@ import { rotateMerchantApiKeyService } from '~/resources/merchant/services/rotat
 import { rotateMerchantWebhookSecretService } from '~/resources/merchant/services/rotateMerchantWebhookSecret';
 import { updateMerchantSimulationService } from '~/resources/merchant/services/updateMerchantSimulation';
 import { createPixService } from '~/resources/pix/services/createPix';
+import { createPlaygroundChargeService } from '~/resources/playground/services/createPlaygroundCharge';
+import { getPlaygroundChargeService } from '~/resources/playground/services/getPlaygroundCharge';
 
 vi.mock('~/utils/appClient', () => ({
   appClient: {
@@ -126,6 +128,18 @@ describe('services', () => {
     it('createPixService', () => {
       createPixService({ body: { merchant_id: 'm1', amount: 2500 } });
       expect(appClient.post).toHaveBeenCalledWith('/api/central/pix', { body: { merchant_id: 'm1', amount: 2500 } });
+    });
+  });
+
+  describe('playground', () => {
+    it('createPlaygroundChargeService', () => {
+      createPlaygroundChargeService({ body: { merchant_id: 'm1' } });
+      expect(appClient.post).toHaveBeenCalledWith('/api/central/playground/charges', { body: { merchant_id: 'm1' } });
+    });
+
+    it('getPlaygroundChargeService', () => {
+      getPlaygroundChargeService({ ...ctx, txid: 'abc' });
+      expect(appClient.get).toHaveBeenCalledWith('/api/central/playground/charges/abc', { signal });
     });
   });
 });

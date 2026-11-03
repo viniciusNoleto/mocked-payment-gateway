@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{
+const props = defineProps<{
   title: string;
   lead: string;
   sections: { id: string; title: string }[];
@@ -7,10 +7,13 @@ defineProps<{
 }>();
 
 const { m } = useI18n();
+
+const root = ref<HTMLElement | null>(null);
+const { active, pin } = useActiveSection(root, () => props.sections.map(section => section.id));
 </script>
 
 <template>
-  <div class="px-4 pt-8 pb-16 sm:px-6 lg:px-10">
+  <div ref="root" class="px-4 pt-8 pb-16 sm:px-6 lg:px-10">
     <div class="mx-auto grid max-w-[1100px] gap-12 xl:grid-cols-[minmax(0,760px)_220px] xl:justify-between">
       <article class="min-w-0">
         <header class="mb-10 flex flex-col gap-3 border-b pb-8">
@@ -41,7 +44,13 @@ const { m } = useI18n();
           </p>
           <ul class="flex flex-col gap-1 border-l">
             <li v-for="section in sections" :key="section.id">
-              <a :href="`#${section.id}`" class="-ml-px block border-l border-transparent py-1 pl-3 text-[13px] text-[var(--nav-ink)] transition-colors hover:border-gold-500 hover:text-foreground">
+              <a
+                :href="`#${section.id}`"
+                :aria-current="active === section.id ? 'location' : undefined"
+                class="-ml-px block border-l py-1 pl-3 text-[13px] transition-colors hover:text-foreground"
+                :class="active === section.id ? 'border-gold-500 font-medium text-foreground' : 'border-transparent text-[var(--nav-ink)] hover:border-gold-300'"
+                @click="pin(section.id)"
+              >
                 {{ section.title }}
               </a>
             </li>

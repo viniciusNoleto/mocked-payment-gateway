@@ -80,6 +80,7 @@ export async function confirmChargePayment(chargeId: string, options: ConfirmPay
 
     await enqueueWebhook(tx, merchant!, EWebhookEvent.CHARGE_PAID, {
       txid: paid!.txid,
+      url: paid!.webhook_url,
       fullData: { txid: paid!.txid, charge: serializeCharge(paid!), pix: [serializePix(pix!)] },
       minimalData: { txid: paid!.txid },
       ...options.webhook,

@@ -43,3 +43,47 @@ describe('brcode', () => {
     expect(() => parseBrCode(code.replace('54041.00', '54049.00'))).toThrow('Invalid CRC');
   });
 });
+
+describe('brcode (more)', () => {
+  it('reads the BCB manual example (static, without amount)', () => {
+    const parsed = parseBrCode('00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D');
+
+    expect(parsed.amount).toBeNull();
+    expect(parsed.locationUrl).toBeNull();
+    expect(parsed.fields['59']).toBe('Fulano de Tal');
+  });
+
+  it('strips the scheme from the location and writes the amount with two decimals', () => {
+    const code = buildBrCode({ locationUrl: 'http://localhost:3000/api/qr/x', merchantName: 'Loja', merchantCity: 'Rio', amount: 5 });
+    const parsed = parseBrCode(code);
+
+    expect(parsed.locationUrl).toBe('localhost:3000/api/qr/x');
+    expect(parsed.fields['54']).toBe('0.05');
+    expect(parsed.fields['62']).toBe('0503***');
+  });
+
+  it('falls back to NA when the name has no allowed character', () => {
+    const code = buildBrCode({ locationUrl: 'g.test/x', merchantName: '!!!', merchantCity: '   ', amount: 100 });
+
+    expect(parseBrCode(code).fields['59']).toBe('NA');
+    expect(parseBrCode(code).fields['60']).toBe('NA');
+  });
+
+  it('accepts surrounding whitespace and a lowercase CRC', () => {
+    const code = buildBrCode({ locationUrl: 'g.test/x', merchantName: 'A', merchantCity: 'B', amount: 100 });
+
+    expect(parseBrCode(`  ${code.slice(0, -4)}${code.slice(-4).toLowerCase()}\n`).amount).toBe(100);
+  });
+
+  it('rejects strings without the CRC field', () => {
+    expect(() => parseBrCode('000201')).toThrow('Missing CRC');
+    expect(() => parseBrCode('0002016304ABCD'.replace('6304', '6305'))).toThrow('Missing CRC');
+  });
+
+  it('rejects a malformed TLV with a valid CRC', () => {
+    const payload = '0002010xab';
+    const code = `${payload}6304${crc16(`${payload}6304`)}`;
+
+    expect(() => parseBrCode(code)).toThrow('Malformed BR Code');
+  });
+});

@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, bigint, integer, jsonb, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, bigint, integer, jsonb, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { merchants } from './merchants';
 
 export const charges = pgTable('charges', {
@@ -23,6 +23,8 @@ export const charges = pgTable('charges', {
   cancelled_at: timestamp('cancelled_at', { withTimezone: true }),
   expired_at: timestamp('expired_at', { withTimezone: true }),
   idempotency_key: varchar('idempotency_key', { length: 255 }),
+  // Webhook próprio da cobrança (playground da central): quando presente, substitui o do cliente.
+  webhook_url: text('webhook_url'),
   created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [

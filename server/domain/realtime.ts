@@ -5,9 +5,12 @@ import { Client } from 'pg';
 import type { DbExecutor } from '../utils/db';
 import type { ERealtimeEvent } from '#shared/resources/realtime/enums/RealtimeEvent';
 import type { IRealtimeData, IRealtimeMessage } from '#shared/resources/realtime/models/RealtimeMessage';
+import type { IPlaygroundMessage } from '#shared/resources/playground/models/PlaygroundMessage';
 import type { MerchantRow } from './serializers';
 
 const CHANNEL = 'gateway_events';
+/** Canal à parte para o playground: os avisos dele não chegam ao stream do merchant nem à fila da central. */
+const PLAYGROUND_CHANNEL = 'playground_events';
 /** O NOTIFY do Postgres aceita até 8000 bytes; acima disso o evento vai só com o txid. */
 const NOTIFY_PAYLOAD_LIMIT = 7_500;
 const RECONNECT_DELAY_MS = 2_000;
@@ -37,9 +40,24 @@ export async function publishRealtimeEvent(executor: DbExecutor, merchant: Pick<
   await executor.execute(sql`select pg_notify(${CHANNEL}, ${payload})`);
 }
 
+/** Avisa o stream da cobrança do playground. Como o outro, só é entregue no commit. */
+export async function publishPlaygroundEvent(executor: DbExecutor, message: Omit<IPlaygroundMessage, 'id' | 'created_at'>): Promise<void> {
+  const notification: IPlaygroundMessage = { id: randomUUID(), created_at: new Date().toISOString(), ...message };
+  await executor.execute(sql`select pg_notify(${PLAYGROUND_CHANNEL}, ${JSON.stringify(notification)})`);
+}
+
 /** Assina os eventos de um merchant, ou de todos com `null` (a central). */
 export function subscribeRealtime(merchantId: string | null, listener: (message: IRealtimeMessage) => void): () => void {
   const channel = merchantId ?? ALL;
+  bus.on(channel, listener);
+  return () => bus.off(channel, listener);
+}
+
+const chargeChannel = (txid: string) => `charge:${txid}`;
+
+/** Assina só os eventos de uma cobrança, inclusive os do playground. */
+export function subscribeChargeRealtime(txid: string, listener: (message: IRealtimeMessage | IPlaygroundMessage) => void): () => void {
+  const channel = chargeChannel(txid);
   bus.on(channel, listener);
   return () => bus.off(channel, listener);
 }
@@ -70,12 +88,19 @@ export function startRealtimeListener(): () => Promise<void> {
       database: process.env.POSTGRES_DB,
     });
 
-    current.on('notification', ({ payload }) => {
+    current.on('notification', ({ channel, payload }) => {
       if (!payload) return;
       try {
+        if (channel === PLAYGROUND_CHANNEL) {
+          const message = JSON.parse(payload) as IPlaygroundMessage;
+          bus.emit(chargeChannel(message.data.txid), message);
+          return;
+        }
+
         const message = JSON.parse(payload) as IRealtimeMessage;
         bus.emit(message.merchant.id, message);
         bus.emit(ALL, message);
+        if (message.data.txid) bus.emit(chargeChannel(message.data.txid), message);
       } catch (error) {
         console.error('[realtime]', error);
       }
@@ -90,6 +115,7 @@ export function startRealtimeListener(): () => Promise<void> {
     try {
       await current.connect();
       await current.query(`LISTEN ${CHANNEL}`);
+      await current.query(`LISTEN ${PLAYGROUND_CHANNEL}`);
       client = current;
     } catch (error) {
       console.error('[realtime]', error instanceof Error ? error.message : error);

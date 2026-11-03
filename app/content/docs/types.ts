@@ -8,6 +8,9 @@ export type DocsBodyLabels = { body: string; required: string; more: string; les
 /** Rota da referência. Com corpo, o exemplo aparece logo abaixo dela e os campos ficam num "ver mais". */
 export type DocsEndpoint = { method: string; path: string; description: string; body?: { fields: DocsBodyField[]; example: string } };
 
+/** Evento de um stream. O exemplo (JSON) aparece logo abaixo da linha, como o corpo de uma rota; sem dados, não tem exemplo. */
+export type DocsEvent = { name: string; description: string; example?: string };
+
 export type CodeSample = { label: string; lang: string; code: string };
 
 /**
@@ -21,6 +24,7 @@ export type DocsBlock =
   | { type: 'tabs'; samples: CodeSample[] }
   | { type: 'table'; head: string[]; rows: string[][]; code?: number[]; numeric?: number[] }
   | { type: 'endpoints'; head: [string, string, string]; rows: DocsEndpoint[]; bodyLabels: DocsBodyLabels }
+  | { type: 'events'; head: [string, string]; exampleLabel: string; rows: DocsEvent[] }
   | { type: 'lifecycle' };
 
 export type DocsSectionContent = { id: string; title: string; blocks: DocsBlock[] };

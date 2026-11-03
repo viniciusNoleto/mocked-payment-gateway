@@ -32,6 +32,8 @@ export const API_CODE_MESSAGES: Record<EApiCode, ApiMessage> = {
   [EApiCode.SIMULATION_SETTINGS_UPDATED]: msg('Cenários de simulação salvos.', 'Escenarios de simulación guardados.', 'Simulation scenarios saved.'),
 
   [EApiCode.WEBHOOK_SECRET_ROTATED]: msg('Novo segredo do webhook gerado.', 'Nuevo secreto del webhook generado.', 'New webhook secret generated.'),
+  [EApiCode.WEBHOOK_RECEIVED]: msg('Webhook recebido.', 'Webhook recibido.', 'Webhook received.'),
+  [EApiCode.WEBHOOK_TXID_MISMATCH]: msg('O webhook é de outra cobrança.', 'El webhook es de otro cobro.', 'The webhook belongs to another charge.'),
 
   [EApiCode.MERCHANT_CREATED]: msg('Cliente criado. Guarde a API key: ela não será exibida de novo.', 'Cliente creado. Guarda la API key: no se mostrará de nuevo.', 'Client created. Store the API key: it will not be shown again.'),
   [EApiCode.MERCHANT_UPDATED]: msg('Cliente atualizado.', 'Cliente actualizado.', 'Client updated.'),

@@ -36,7 +36,8 @@ const fields = computed(() => {
     { label: labels.paidAt, value: c.paid_at ? formatDateTime(c.paid_at) : null },
     { label: labels.e2e, value: c.e2e_id, mono: true, copy: true },
     { label: labels.confirmedBy, value: c.confirmed_by ? m.value.detail.sources[c.confirmed_by] : null },
-    { label: labels.payer, value: c.payer.name },
+    { label: labels.expectedPayer, value: c.payer.name },
+    { label: labels.pixPayer, value: c.pix ? `${c.pix.payer.name} · ${c.pix.payer.bank_name}` : null },
     { label: labels.reference, value: c.external_reference, mono: true },
     { label: labels.autoPay, value: c.auto_pay_at && isPending.value ? formatDateTime(c.auto_pay_at) : null },
   ];

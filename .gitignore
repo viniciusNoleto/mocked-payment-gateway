@@ -1,5 +1,7 @@
 # Nuxt
 .output
+.output-e2e
+.nuxt-e2e
 .data
 .nuxt
 .nitro
@@ -18,6 +20,11 @@ logs
 .fleet
 .idea
 coverage
+test-results
+playwright-report
+blob-report
+test-results-demo
+videos
 
 # Env
 .env

@@ -2,11 +2,11 @@ import type { IRealtimeMessage } from '#shared/resources/realtime/models/Realtim
 
 export type GatewayStreamStatus = 'idle' | 'connecting' | 'live' | 'offline';
 
-type GatewayStreamOptions = {
+type GatewayStreamOptions<T> = {
   url: string;
   /** Bearer token, para o stream de um merchant (`/api/events`). A central não usa. */
   token?: string;
-  onMessage: (message: IRealtimeMessage) => void;
+  onMessage: (message: T) => void;
   onStatus: (status: GatewayStreamStatus) => void;
 };
 
@@ -30,7 +30,7 @@ function parseFrame(raw: string): SseFrame | null {
  * Conecta a um stream de eventos (Server-Sent Events). Usa `fetch` e não `EventSource` para poder enviar
  * o Bearer token quando há um. Reconecta sozinho com espera crescente. Retorna a função que encerra a conexão.
  */
-export function openGatewayStream({ url, token, onMessage, onStatus }: GatewayStreamOptions): () => void {
+export function openGatewayStream<T = IRealtimeMessage>({ url, token, onMessage, onStatus }: GatewayStreamOptions<T>): () => void {
   let stopped = false;
   let controller: AbortController | null = null;
   let attempt = 0;
@@ -69,7 +69,7 @@ export function openGatewayStream({ url, token, onMessage, onStatus }: GatewaySt
             if (!frame || frame.event === 'ping' || frame.event === 'ready') continue;
 
             try {
-              onMessage(JSON.parse(frame.data) as IRealtimeMessage);
+              onMessage(JSON.parse(frame.data) as T);
             } catch {
               // Frame malformado: ignora e segue lendo.
             }

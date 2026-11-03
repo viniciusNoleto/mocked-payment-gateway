@@ -38,6 +38,12 @@ export async function listReceivedPix(merchantId: string, filters: PixListFilter
   return { items, total };
 }
 
+/** O Pix que pagou a cobrança. Pix de cobrança é sempre um só (o pagamento é idempotente). */
+export async function findPixByChargeId(chargeId: string): Promise<PixRow | null> {
+  const [pix] = await db.select().from(pixPayments).where(eq(pixPayments.charge_id, chargeId)).limit(1);
+  return pix ?? null;
+}
+
 export async function findPixByE2eId(merchantId: string, e2eId: string): Promise<PixRow> {
   const [pix] = await db
     .select()

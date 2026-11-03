@@ -25,6 +25,7 @@ const page = computed(() => props.definition({ origin })[locale.value]);
         <DocsCodeTabs v-else-if="block.type === 'tabs'" :samples="block.samples" />
         <DocsTable v-else-if="block.type === 'table'" :head="block.head" :rows="block.rows" :code-columns="block.code" :numeric-columns="block.numeric" />
         <DocsEndpoints v-else-if="block.type === 'endpoints'" :head="block.head" :rows="block.rows" :body-labels="block.bodyLabels" />
+        <DocsEvents v-else-if="block.type === 'events'" :head="block.head" :rows="block.rows" :example-label="block.exampleLabel" />
         <DocsLifecycle v-else-if="block.type === 'lifecycle'" />
       </template>
     </DocsSection>

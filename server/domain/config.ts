@@ -1,5 +1,6 @@
 export type GatewayConfig = {
   publicBaseUrl: string;
+  internalBaseUrl: string;
   workerEnabled: boolean;
   workerIntervalMs: number;
   webhookTimeoutMs: number;
@@ -22,6 +23,7 @@ export function gatewayConfig(): GatewayConfig {
 
   return {
     publicBaseUrl: String(config.publicBaseUrl).replace(/\/+$/, ''),
+    internalBaseUrl: String(config.internalBaseUrl).replace(/\/+$/, ''),
     workerEnabled: Boolean(config.workerEnabled),
     workerIntervalMs: Number(config.workerIntervalMs) || 1000,
     webhookTimeoutMs: Number(config.webhookTimeoutMs) || 5000,

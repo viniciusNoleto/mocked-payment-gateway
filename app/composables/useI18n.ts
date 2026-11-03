@@ -25,10 +25,8 @@ export function useI18n() {
     locale = useStorage<SupportedLocale>('mpg:locale', detectLocale());
     if (!SUPPORTED_LOCALES.includes(locale.value)) locale.value = 'pt-br';
 
-    watch(locale, (value) => {
-      setFormatLocale(DICTIONARIES[value].intl);
-      if (import.meta.client) document.documentElement.lang = DICTIONARIES[value].intl;
-    }, { immediate: true });
+    // O `<html lang>` acompanha pelo `useHead` do layout.
+    watch(locale, value => setFormatLocale(DICTIONARIES[value].intl), { immediate: true });
   }
 
   const current = locale;

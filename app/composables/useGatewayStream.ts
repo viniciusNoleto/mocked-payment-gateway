@@ -5,7 +5,7 @@ import { GET_CHARGE_KEY } from '~/resources/charge/services/getCharge';
 import { GET_CHARGE_STATS_KEY } from '~/resources/charge/services/getChargeStats';
 import { GET_MERCHANTS_KEY } from '~/resources/merchant/services/getMerchants';
 import type { AppApiResponse } from '#shared/types/api';
-import type { ICentralCharge } from '#shared/resources/charge/models/Charge';
+import type { ICentralChargeDetail } from '#shared/resources/charge/models/Charge';
 import { ERealtimeEvent } from '#shared/resources/realtime/enums/RealtimeEvent';
 import type { IRealtimeMessage } from '#shared/resources/realtime/models/RealtimeMessage';
 
@@ -47,8 +47,8 @@ export function useGatewayStream() {
     queryClient.invalidateQueries({ queryKey: GET_MERCHANTS_KEY });
 
     if (charge) {
-      queryClient.setQueryData<AppApiResponse<ICentralCharge>>(GET_CHARGE_KEY(txid), old => old
-        ? { ...old, data: { ...charge, merchant: message.merchant } }
+      queryClient.setQueryData<AppApiResponse<ICentralChargeDetail>>(GET_CHARGE_KEY(txid), old => old
+        ? { ...old, data: { ...charge, merchant: message.merchant, pix: message.data.pix ?? old.data.pix } }
         : old);
     } else {
       queryClient.invalidateQueries({ queryKey: GET_CHARGE_KEY(txid) });

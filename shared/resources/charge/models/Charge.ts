@@ -1,5 +1,6 @@
 import type { EChargeStatus } from '../enums/ChargeStatus';
 import type { EChargeConfirmationSource } from '../enums/ChargeConfirmationSource';
+import type { IPix } from '../../pix/models/Pix';
 
 export interface IChargePayer {
   name: string | null;
@@ -38,6 +39,11 @@ export interface IChargeMerchant {
 /** Cobrança na central: inclui o cliente (merchant) dono dela. */
 export interface ICentralCharge extends ICharge {
   merchant: IChargeMerchant;
+}
+
+/** Uma cobrança consultada na central: inclui o Pix que a pagou (quem pagou e de qual banco), ou null. */
+export interface ICentralChargeDetail extends ICentralCharge {
+  pix: IPix | null;
 }
 
 /** Visão pública da location do BR Code (GET /api/qr/:location_id), sem dados do merchant além do nome. */

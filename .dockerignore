@@ -2,3 +2,5 @@ node_modules
 .nuxt
 .output
 .git
+.nuxt-e2e
+.output-e2e

@@ -19,6 +19,8 @@ const RESPONSE_BODY_LIMIT = 2_000;
 
 export type EnqueueWebhookOptions = {
   txid?: string | null;
+  /** Webhook próprio da cobrança (playground): substitui a URL do cliente. */
+  url?: string | null;
   /** Corpo enviado no modo `full`. */
   fullData: Record<string, unknown>;
   /** Corpo enviado no modo `minimal`: só identificadores, o merchant consulta a API para saber o estado. */
@@ -40,7 +42,8 @@ export async function enqueueWebhook(
   event: EWebhookEvent,
   options: EnqueueWebhookOptions,
 ): Promise<WebhookDeliveryRow[]> {
-  if (!merchant.webhook_url) return [];
+  const url = options.url ?? merchant.webhook_url;
+  if (!url) return [];
 
   const settings = merchant.simulation_settings;
   const eventId = randomUUID();
@@ -61,7 +64,7 @@ export async function enqueueWebhook(
     merchant_id: merchant.id,
     event,
     txid: options.txid ?? null,
-    url: merchant.webhook_url!,
+    url,
     payload: payload as unknown as Record<string, unknown>,
     status: dropped ? EWebhookDeliveryStatus.DROPPED : EWebhookDeliveryStatus.PENDING,
     max_attempts: gatewayConfig().webhookRetrySchedule.length + 1,

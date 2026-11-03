@@ -27,6 +27,8 @@ export type CreateChargeInput = {
   metadata?: Record<string, unknown>;
   /** Só a central passa: sem ele, vale o cenário de auto-pagamento do cliente. */
   auto_pay_after_seconds?: number;
+  /** Só o playground da central passa: os webhooks da cobrança vão para ela, não para o cliente. */
+  webhook_url?: string;
 };
 
 export function locationUrl(locationId: string): string {
@@ -78,6 +80,7 @@ export async function createCharge(merchant: MerchantRow, input: CreateChargeInp
         expires_at: new Date(now.getTime() + input.expires_in * 1000),
         auto_pay_at: autoPayAfter != null ? new Date(now.getTime() + autoPayAfter * 1000) : null,
         idempotency_key: idempotencyKey,
+        webhook_url: input.webhook_url ?? null,
       }).returning();
 
       await publishRealtimeEvent(tx, merchant, ERealtimeEvent.CHARGE_CREATED, { txid: inserted!.txid, charge: serializeCharge(inserted!) });
@@ -224,6 +227,7 @@ async function finalizePendingCharge(chargeId: string, merchant: MerchantRow, tr
 
     await enqueueWebhook(tx, merchant, transition.event, {
       txid: updated!.txid,
+      url: updated!.webhook_url,
       fullData: { txid: updated!.txid, charge: serializeCharge(updated!) },
       minimalData: { txid: updated!.txid },
     });

@@ -72,6 +72,11 @@
   --code-ink: #ebebe6;
   --code-muted: #b9b3a3;
   --method-get: #1f5f8b;
+  /* QR Code: escuro sobre claro nos dois temas, senão a câmera do banco não lê */
+  --qr-ink: #16140f;
+  --qr-paper: #ffffff;
+  /* Brilho que atravessa a moeda da apresentação */
+  --coin-shine: rgb(255 255 255 / 0.5);
 }
 
 /* Escuro: neutro de verdade (sem azul-marinho), o ouro mais claro para ler sobre o preto */
@@ -131,6 +136,9 @@
   --code-ink: #ebebe6;
   --code-muted: #a39d8e;
   --method-get: #7fb6e0;
+  --qr-ink: #16140f;
+  --qr-paper: #f2f1ed;
+  --coin-shine: rgb(255 248 225 / 0.42);
 }
 
 @theme inline {

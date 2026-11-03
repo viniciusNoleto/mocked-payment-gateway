@@ -26,3 +26,24 @@ describe('payer', () => {
     expect(isValidCpf(payer.document)).toBe(true);
   });
 });
+
+describe('banks', () => {
+  it('findBank names known ISPBs and labels unknown ones', async () => {
+    const { findBank } = await import('../../../server/utils/pix/banks');
+    expect(findBank('60746948')).toEqual({ ispb: '60746948', name: 'Banco Bradesco S.A.' });
+    expect(findBank('99999999')).toEqual({ ispb: '99999999', name: 'Instituição Desconhecida' });
+  });
+
+  it('every bank has an 8-digit ISPB', () => {
+    for (const bank of PIX_BANKS) expect(bank.ispb).toMatch(/^\d{8}$/);
+  });
+
+  it('rejects CPFs with the wrong length or non digits', () => {
+    expect(isValidCpf('5299822472')).toBe(false);
+    expect(isValidCpf('529.982.247-25')).toBe(false);
+  });
+
+  it('uses the bank of the given ISPB even if unknown', () => {
+    expect(resolvePayer({ ispb: '12345678' })).toMatchObject({ ispb: '12345678', bank_name: 'Instituição Desconhecida' });
+  });
+});
