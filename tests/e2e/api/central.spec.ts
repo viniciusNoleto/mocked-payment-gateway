@@ -48,6 +48,14 @@ test.describe('central: clients', () => {
     expect(response.status()).toBe(422);
     expect(body.message?.['pt-br']).toBe('Dados inválidos.');
     expect(body.data.errors.map((error: { path: string }) => error.path).sort()).toEqual(['city', 'name', 'webhook_auth_mode', 'webhook_url']);
+
+    // SSRF: metadado de nuvem é recusado no cadastro; localhost continua valendo (o cliente roda na mesma máquina).
+    const blocked = await request.post('/api/central/merchants', { data: { name: 'SSRF', webhook_url: 'http://169.254.169.254/latest/meta-data/' } });
+    expect(blocked.status()).toBe(422);
+    expect((await envelope(blocked)).data.errors).toEqual([{ path: 'webhook_url', code: 'webhook_url_blocked' }]);
+    const local = await request.post('/api/central/merchants', { data: { name: uniqueName('Local'), webhook_url: 'http://localhost:8000/hook' } });
+    expect(local.status()).toBe(201);
+    await request.delete(`/api/central/merchants/${(await envelope(local)).data.id}`);
   });
 
   test('lists clients with their charge counts, newest first, paginated', async ({ request }) => {

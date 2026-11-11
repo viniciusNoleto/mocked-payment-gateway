@@ -4,13 +4,15 @@ const mocks = vi.hoisted(() => ({
   autoPayDueCharges: vi.fn(),
   expireDueCharges: vi.fn(),
   deliverDueWebhooks: vi.fn(),
+  purgeOldRecordsIfDue: vi.fn(),
 }));
 
 vi.mock('../../../server/domain/charges', () => ({ autoPayDueCharges: mocks.autoPayDueCharges, expireDueCharges: mocks.expireDueCharges }));
 vi.mock('../../../server/domain/webhooks', () => ({ deliverDueWebhooks: mocks.deliverDueWebhooks }));
+vi.mock('../../../server/domain/retention', () => ({ purgeOldRecordsIfDue: mocks.purgeOldRecordsIfDue }));
 
-const { runWorkerTick } = await import('../../../server/domain/worker');
-const EXPECTED_TICK: ISimulationTick = { auto_paid: 1, expired: 2, webhooks_attempted: 3 };
+const { drainWorker, runWorkerTick, workerHeartbeat } = await import('../../../server/domain/worker');
+const EXPECTED_TICK: ISimulationTick = { auto_paid: 1, expired: 2, webhooks_attempted: 3, errors: [] };
 
 function deferred() {
   let resolve!: (value: number) => void;
@@ -24,6 +26,7 @@ describe('runWorkerTick', () => {
     mocks.autoPayDueCharges.mockResolvedValue(1);
     mocks.expireDueCharges.mockResolvedValue(2);
     mocks.deliverDueWebhooks.mockResolvedValue(3);
+    mocks.purgeOldRecordsIfDue.mockResolvedValue(null);
   });
 
   it('runs auto-pay, expiration and delivery in this order', async () => {
@@ -44,7 +47,7 @@ describe('runWorkerTick', () => {
     expect(await runWorkerTick({ wait: false })).toBeNull();
 
     slow.resolve(1);
-    expect(await first).toEqual({ auto_paid: 1, expired: 2, webhooks_attempted: 3 });
+    expect(await first).toEqual(EXPECTED_TICK);
     expect(mocks.autoPayDueCharges).toHaveBeenCalledTimes(1);
   });
 
@@ -63,10 +66,33 @@ describe('runWorkerTick', () => {
     expect(mocks.autoPayDueCharges).toHaveBeenCalledTimes(2);
   });
 
-  it('releases the lock when a round fails', async () => {
+  it('a failing step is reported and does not stop the others', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.expireDueCharges.mockRejectedValueOnce(new Error('db down'));
 
-    await expect(runWorkerTick({ wait: false })).rejects.toThrow('db down');
-    expect(await runWorkerTick({ wait: false })).not.toBeNull();
+    const result = await runWorkerTick({ wait: false });
+
+    expect(result).toEqual({ auto_paid: 1, expired: 0, webhooks_attempted: 3, errors: ['expire: db down'] });
+    expect(mocks.deliverDueWebhooks).toHaveBeenCalledOnce();
+    expect(workerHeartbeat()).toMatchObject({ last_errors: ['expire: db down'] });
+    expect(await runWorkerTick({ wait: false })).toEqual(EXPECTED_TICK);
+    expect(workerHeartbeat().last_errors).toEqual([]);
+    expect(Date.parse(workerHeartbeat().last_tick_at!)).not.toBeNaN();
+  });
+
+  it('drainWorker waits for the round in progress', async () => {
+    const slow = deferred();
+    mocks.autoPayDueCharges.mockReturnValueOnce(slow.promise);
+    let drained = false;
+
+    const round = runWorkerTick({ wait: false });
+    const drain = drainWorker().then(() => (drained = true));
+    await Promise.resolve();
+    expect(drained).toBe(false);
+
+    slow.resolve(1);
+    await round;
+    await drain;
+    expect(drained).toBe(true);
   });
 });

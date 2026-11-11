@@ -117,8 +117,8 @@ test.describe('live charges page', () => {
     await expect(expected).toContainText('Quem Deveria Pagar');
   });
 
-  test('pays losing the webhook', async ({ page, request, hookedMerchant, receiver }) => {
-    await integration(request, hookedMerchant.api_key).createCharge({ amount: 450 });
+  test('pays losing the webhook, sees it dropped in the history and resends it', async ({ page, request, hookedMerchant, receiver }) => {
+    const charge = await integration(request, hookedMerchant.api_key).createCharge({ amount: 450 });
     await page.goto(`/?cliente=${hookedMerchant.id}`);
 
     await chargeRow(page, brl(450), hookedMerchant.name).click();
@@ -127,8 +127,20 @@ test.describe('live charges page', () => {
     await detail.getByRole('button', { name: 'Marcar como pago' }).click();
 
     await expect(statusPill(detail, 'Paga')).toBeVisible();
-    await page.waitForTimeout(1200);
+
+    // O histórico mostra a entrega perdida (estado gravado, sem esperar o relógio) e nada chegou ao cliente.
+    const deliveries = detail.getByTestId('webhook-delivery');
+    await expect(deliveries).toHaveCount(1);
+    await expect(deliveries.first()).toContainText('charge.paid');
+    await expect(deliveries.first()).toContainText('Perdido');
     expect(receiver.received).toEqual([]);
+
+    await deliveries.first().getByRole('button', { name: 'Reenviar' }).click();
+    await expect(toast(page, 'Webhook reenviado. O worker entrega em instantes.')).toBeVisible();
+    await receiver.waitFor(hook => hook.body?.data?.txid === charge.txid);
+    await expect(deliveries).toHaveCount(2);
+    await expect(detail.getByTestId('charge-webhooks')).toContainText('Entregue');
+    await expect(detail.getByTestId('charge-webhooks')).toContainText('reenvio');
   });
 
   test('pays with a delayed webhook', async ({ page, request, hookedMerchant, receiver }) => {
@@ -139,12 +151,14 @@ test.describe('live charges page', () => {
     const detail = page.getByRole('region', { name: 'Detalhe da cobrança' });
     await choose(page, detail.locator('#pay-webhook'), 'Entregar atrasado');
     await detail.getByRole('spinbutton', { name: 'Atraso em segundos' }).fill('2');
-    const startedAt = Date.now();
     await detail.getByRole('button', { name: 'Marcar como pago' }).click();
 
     await expect(statusPill(detail, 'Paga')).toBeVisible();
+    // O atraso é o agendamento gravado: a primeira tentativa fica para 2 s depois da criação da entrega.
+    const [scheduled] = await central(request).webhooks(charge.txid);
+    expect(Date.parse(scheduled!.next_attempt_at!) - Date.parse(scheduled!.created_at)).toBeGreaterThanOrEqual(2000);
     await receiver.waitFor(hook => hook.body?.data?.txid === charge.txid);
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1800);
+    await expect(detail.getByTestId('webhook-delivery').first()).toContainText('Entregue');
   });
 
   test('expires and cancels from the detail', async ({ page, request, merchant }) => {

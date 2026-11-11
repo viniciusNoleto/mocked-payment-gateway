@@ -23,7 +23,7 @@ export async function callHandler(handler: EventHandler, { method = 'GET', path 
   }));
 
   const text = await response.text();
-  let json: any = null;
+  let json: any;
   try {
     json = JSON.parse(text);
   } catch {

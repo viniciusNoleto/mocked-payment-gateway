@@ -1,4 +1,4 @@
-import type { charges, merchants, pixPayments, playgroundWebhooks, webhookDeliveries } from '../db/schema';
+import type { charges, merchants, pixPayments, playgroundWebhooks, webhookAttempts, webhookDeliveries } from '../db/schema';
 import type { ICentralCharge, ICentralChargeDetail, ICharge } from '#shared/resources/charge/models/Charge';
 import type { EChargeStatus } from '#shared/resources/charge/enums/ChargeStatus';
 import type { EChargeConfirmationSource } from '#shared/resources/charge/enums/ChargeConfirmationSource';
@@ -9,6 +9,8 @@ import type { EWebhookPayloadMode } from '#shared/resources/webhook/enums/Webhoo
 import type { EWebhookEvent } from '#shared/resources/webhook/enums/WebhookEvent';
 import type { IPlaygroundWebhook } from '#shared/resources/playground/models/PlaygroundWebhook';
 import type { IPlaygroundCharge } from '#shared/resources/playground/models/PlaygroundCharge';
+import type { IWebhookAttempt, IWebhookDelivery } from '#shared/resources/webhook-delivery/models/WebhookDelivery';
+import type { EWebhookDeliveryStatus } from '#shared/resources/webhook-delivery/enums/WebhookDeliveryStatus';
 import { toIso } from '../utils/api';
 
 export type ChargeRow = typeof charges.$inferSelect;
@@ -16,6 +18,7 @@ export type PixRow = typeof pixPayments.$inferSelect;
 export type MerchantRow = typeof merchants.$inferSelect;
 export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
 export type PlaygroundWebhookRow = typeof playgroundWebhooks.$inferSelect;
+export type WebhookAttemptRow = typeof webhookAttempts.$inferSelect;
 
 export function serializeCharge(row: ChargeRow): ICharge {
   return {
@@ -116,5 +119,35 @@ export function serializePlaygroundCharge(row: ChargeRow, merchant: Pick<Merchan
     charge: serializeCentralChargeDetail(row, merchant, pix),
     webhook_url: row.webhook_url!,
     webhooks: webhooks.map(serializePlaygroundWebhook),
+  };
+}
+
+export function serializeWebhookAttempt(row: WebhookAttemptRow): IWebhookAttempt {
+  return {
+    attempt: row.attempt,
+    status_code: row.status_code,
+    response_body: row.response_body,
+    error: row.error,
+    duration_ms: row.duration_ms,
+    created_at: row.created_at.toISOString(),
+  };
+}
+
+export function serializeWebhookDelivery(row: WebhookDeliveryRow, attempts: WebhookAttemptRow[]): IWebhookDelivery {
+  return {
+    id: row.id,
+    webhook_id: String((row.payload as { id?: string }).id ?? row.id),
+    event: row.event as EWebhookEvent,
+    url: row.url,
+    status: row.status as EWebhookDeliveryStatus,
+    attempts: row.attempts,
+    max_attempts: row.max_attempts,
+    next_attempt_at: toIso(row.next_attempt_at),
+    last_status_code: row.last_status_code,
+    last_error: row.last_error,
+    delivered_at: toIso(row.delivered_at),
+    resent_from: row.resent_from,
+    created_at: row.created_at.toISOString(),
+    history: attempts.map(serializeWebhookAttempt),
   };
 }

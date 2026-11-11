@@ -28,7 +28,7 @@ export async function startWebhookReceiver(host = '127.0.0.1', port = 0): Promis
     let rawBody = '';
     req.on('data', chunk => (rawBody += chunk));
     req.on('end', () => {
-      let body: unknown = null;
+      let body: unknown;
       try {
         body = JSON.parse(rawBody);
       } catch {

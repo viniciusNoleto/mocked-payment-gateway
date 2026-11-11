@@ -12,6 +12,7 @@ export const DEFAULT_RUNTIME_CONFIG = {
   workerIntervalMs: 1000,
   webhookTimeoutMs: 1500,
   webhookRetrySchedule: '1,2',
+  retentionDays: 30,
 };
 
 export const runtimeConfig: Record<string, unknown> = { ...DEFAULT_RUNTIME_CONFIG };
@@ -20,6 +21,6 @@ vi.stubGlobal('useRuntimeConfig', () => runtimeConfig);
 vi.stubGlobal('defineNitroPlugin', (plugin: unknown) => plugin);
 
 beforeEach(() => {
-  for (const key of Object.keys(runtimeConfig)) delete runtimeConfig[key];
+  for (const key of Object.keys(runtimeConfig)) Reflect.deleteProperty(runtimeConfig, key);
   Object.assign(runtimeConfig, DEFAULT_RUNTIME_CONFIG);
 });

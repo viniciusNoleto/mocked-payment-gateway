@@ -16,7 +16,7 @@ describe('worker tick (domain)', () => {
 
       const result = await runWorkerTick({ wait: true });
 
-      expect(result).toEqual({ auto_paid: 1, expired: 1, webhooks_attempted: 2 });
+      expect(result).toEqual({ auto_paid: 1, expired: 1, webhooks_attempted: 2, errors: [] });
       expect((await reloadCharge(toPay.id)).status).toBe('paid');
       expect((await reloadCharge(toExpire.id)).status).toBe('expired');
       expect((await reloadCharge(untouched.id)).status).toBe('pending');

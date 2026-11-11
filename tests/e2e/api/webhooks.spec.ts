@@ -6,14 +6,23 @@ import { central, envelope, expect, integration, test } from '../support/fixture
 
 const hmac = (secret: string, body: string) => createHmac('sha256', secret).update(body).digest('hex');
 
+/** Confere o `X-Webhook-Signature` (`t=<unix>,v1=<hmac de "t.corpo">`) como o sistema do cliente faria. */
+function expectTimestampedSignature(header: unknown, secret: string, rawBody: string) {
+  const parts = Object.fromEntries(String(header).split(',').map(part => part.split('=', 2) as [string, string]));
+  const t = Number(parts.t);
+  expect(Math.abs(Date.now() / 1000 - t)).toBeLessThan(60);
+  expect(parts.v1).toBe(hmac(secret, `${t}.${rawBody}`));
+}
+
 test.describe('webhooks', () => {
-  test('charge.paid arrives signed with HMAC of the raw body, and the charge is the source of truth', async ({ request, hookedMerchant, receiver }) => {
+  test('charge.paid arrives signed (timestamped HMAC and legacy body HMAC), and the charge is the source of truth', async ({ request, hookedMerchant, receiver }) => {
     const api = integration(request, hookedMerchant.api_key);
     const charge = await api.createCharge({ amount: 5000, description: 'Pedido E2E' });
 
     const paid = await envelope(await central(request).pay(charge.txid));
     const [webhook] = await receiver.waitFor(hook => hook.body?.event === 'charge.paid');
 
+    expectTimestampedSignature(webhook!.headers['x-webhook-signature'], hookedMerchant.webhook_secret, webhook!.rawBody);
     expect(webhook!.headers['x-signature']).toBe(hmac(hookedMerchant.webhook_secret, webhook!.rawBody));
     expect(webhook!.headers).toMatchObject({
       'content-type': 'application/json',
@@ -39,6 +48,7 @@ test.describe('webhooks', () => {
 
     expect(webhook!.headers['x-webhook-token']).toBe(hookedMerchant.webhook_secret);
     expect(webhook!.headers['x-signature']).toBeUndefined();
+    expect(webhook!.headers['x-webhook-signature']).toBeUndefined();
     expect(webhook!.body.data).toEqual({ txid: charge.txid });
   });
 
@@ -79,8 +89,38 @@ test.describe('webhooks', () => {
     expect(new Set(attempts.map(hook => hook.headers['x-webhook-id'])).size).toBe(1);
     expect(new Set(attempts.map(hook => hook.headers['x-webhook-delivery-id'])).size).toBe(1);
 
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    // Entregue, a entrega sai da fila: o estado do outbox prova que não haverá uma quarta tentativa.
+    await expect.poll(async () => (await central(request).webhooks(charge.txid)).map(delivery => [delivery.status, delivery.attempts])).toEqual([['delivered', 3]]);
+    const [delivery] = await central(request).webhooks(charge.txid);
+    expect(delivery!.history.map(attempt => attempt.status_code)).toEqual([500, 503, 204]);
     expect(receiver.received.filter(hook => hook.body?.event === 'charge.paid')).toHaveLength(3);
+  });
+
+  test('the central lists a charge webhook history and resends a lost delivery', async ({ request, hookedMerchant, receiver }) => {
+    const charge = await integration(request, hookedMerchant.api_key).createCharge();
+    await central(request).pay(charge.txid, { webhook: { mode: 'skip' } });
+
+    const [dropped] = await central(request).webhooks(charge.txid);
+    expect(dropped).toMatchObject({ event: 'charge.paid', status: 'dropped', attempts: 0, history: [], resent_from: null });
+
+    const resent = await central(request).resend(dropped!.id);
+    expect(resent.status()).toBe(201);
+    const resentBody = await envelope(resent);
+    expect(resentBody).toMatchObject({ code: 'webhook_resent', data: { status: 'pending', resent_from: dropped!.id, webhook_id: dropped!.webhook_id } });
+    expect(resentBody.message['pt-br']).toBe('Webhook reenviado. O worker entrega em instantes.');
+
+    const [webhook] = await receiver.waitFor(hook => hook.body?.event === 'charge.paid');
+    expect(webhook!.headers['x-webhook-id']).toBe(dropped!.webhook_id);
+    await expect.poll(async () => (await central(request).webhooks(charge.txid)).map(delivery => delivery.status).sort()).toEqual(['delivered', 'dropped']);
+
+    const pendingCharge = await integration(request, hookedMerchant.api_key).createCharge();
+    await central(request).pay(pendingCharge.txid, { webhook: { delay_seconds: 60 } });
+    const [pending] = await central(request).webhooks(pendingCharge.txid);
+    const refused = await central(request).resend(pending!.id);
+    expect(refused.status()).toBe(409);
+    expect((await envelope(refused)).code).toBe('webhook_not_resendable');
+
+    expect((await central(request).resend('not-a-uuid')).status()).toBe(404);
   });
 
   test('a rotated secret signs the next webhooks', async ({ request, hookedMerchant, receiver }) => {

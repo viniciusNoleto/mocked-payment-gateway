@@ -1,5 +1,5 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ code: string; lang?: string; title?: string; compact?: boolean }>(), { lang: 'text', compact: false });
+withDefaults(defineProps<{ code: string; lang?: string; title?: string; compact?: boolean }>(), { lang: 'text', title: undefined, compact: false });
 </script>
 
 <template>

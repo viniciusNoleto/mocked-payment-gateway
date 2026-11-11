@@ -12,7 +12,9 @@ function webhookBody(txid: string, event = 'charge.paid', id = randomUUID()) {
   return JSON.stringify({ id, event, created_at: new Date().toISOString(), data: { txid } });
 }
 
-const sign = (secret: string, body: string) => createHmac('sha256', secret).update(body).digest('hex');
+/** `X-Webhook-Signature`: `t=<unix>,v1=<hmac de "t.corpo">`, como o worker manda. */
+const sign = (secret: string, body: string, t = Math.floor(Date.now() / 1000)) =>
+  `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`;
 
 describe('playground domain', () => {
   it('playgroundWebhookUrl points to the internal base url', () => {
@@ -72,6 +74,18 @@ describe('playground domain', () => {
 
       await expect(receivePlaygroundWebhook(charge.txid, { rawBody: body })).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
       await expect(receivePlaygroundWebhook(charge.txid, { rawBody: body, signature: sign('other', body) })).rejects.toMatchObject({ status: 401 });
+    });
+
+    it('rejects a valid signature with a timestamp outside the tolerance window (replay)', async () => {
+      const { merchant, webhookSecret } = await makeMerchant();
+      const charge = await createPlaygroundCharge(merchant);
+      const body = webhookBody(charge.txid);
+      const stale = Math.floor(Date.now() / 1000) - 10 * 60;
+
+      await expect(receivePlaygroundWebhook(charge.txid, { rawBody: body, signature: sign(webhookSecret, body, stale) })).rejects.toMatchObject({ status: 401 });
+      // A assinatura legada (só do corpo) não vale aqui: sem o carimbo, não há como recusar replay.
+      const legacy = createHmac('sha256', webhookSecret).update(body).digest('hex');
+      await expect(receivePlaygroundWebhook(charge.txid, { rawBody: body, signature: legacy })).rejects.toMatchObject({ status: 401 });
     });
 
     it('rejects a body that is not a webhook, and a webhook of another charge', async () => {

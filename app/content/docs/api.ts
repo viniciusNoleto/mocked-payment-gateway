@@ -131,6 +131,7 @@ const CODES: [string, string, Text][] = [
   ['route_not_found', '404', t('Rota inexistente.', 'Ruta inexistente.', 'No such route.')],
   ['txid_taken', '409', t('Já existe cobrança com este txid.', 'Ya existe un cobro con este txid.', 'A charge with this txid already exists.')],
   ['charge_not_pending', '409', t('Cancelar uma cobrança que não está pendente.', 'Cancelar un cobro que no está pendiente.', 'Cancelling a charge that is not pending.')],
+  ['idempotency_key_mismatch', '422', t('Mesma Idempotency-Key com outro corpo: a chave foi reaproveitada por engano.', 'Misma Idempotency-Key con otro cuerpo: la clave se reutilizó por error.', 'Same Idempotency-Key with a different body: the key was reused by mistake.')],
   ['validation_error', '422', t('Campos inválidos em data.errors: [{ path, code }].', 'Campos inválidos en data.errors: [{ path, code }].', 'Invalid fields in data.errors: [{ path, code }].')],
   ['server_error', '500', t('Erro inesperado. Tente de novo.', 'Error inesperado. Inténtalo de nuevo.', 'Unexpected error. Try again.')],
   ['gateway_unavailable', '503', t('PSP temporariamente fora do ar. Tente de novo mais tarde.', 'PSP temporalmente caído. Inténtalo más tarde.', 'PSP temporarily unavailable. Try again later.')],

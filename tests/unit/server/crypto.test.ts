@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { apiKeyPrefix, generateApiKey, hmacSha256, safeEqual } from '../../../server/utils/crypto';
+import { apiKeyPrefix, canonicalJson, generateApiKey, hmacSha256, safeEqual } from '../../../server/utils/crypto';
 
 describe('crypto', () => {
   it('signs like a merchant would verify (hex HMAC-SHA256 of the raw body)', () => {
@@ -45,5 +45,17 @@ describe('crypto (more)', () => {
   it('safeEqual rejects same-length different strings', () => {
     expect(safeEqual('abcd', 'abce')).toBe(false);
     expect(safeEqual('', '')).toBe(true);
+  });
+});
+
+describe('canonicalJson', () => {
+  it('is the same text whatever the key order, at any depth', () => {
+    expect(canonicalJson({ b: 1, a: { d: [1, { y: 2, x: 1 }], c: null } })).toBe('{"a":{"c":null,"d":[1,{"x":1,"y":2}]},"b":1}');
+    expect(canonicalJson({ a: 1, b: 2 })).toBe(canonicalJson({ b: 2, a: 1 }));
+  });
+
+  it('drops undefined fields, like JSON.stringify does', () => {
+    expect(canonicalJson({ a: 1, b: undefined })).toBe('{"a":1}');
+    expect(canonicalJson('x')).toBe('"x"');
   });
 });

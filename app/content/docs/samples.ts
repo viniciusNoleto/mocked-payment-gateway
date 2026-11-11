@@ -106,10 +106,14 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 const app = express();
 
 app.post('/webhooks/pix', express.raw({ type: 'application/json' }), async (req, res) => {
-  const expected = createHmac('sha256', process.env.PIX_WEBHOOK_SECRET!).update(req.body).digest('hex');
-  const received = String(req.headers['x-signature'] ?? '');
+  // X-Webhook-Signature: t=<unix>,v1=<hex>, com v1 = HMAC-SHA256 de "<t>.<corpo cru>".
+  const parts = Object.fromEntries(String(req.headers['x-webhook-signature'] ?? '').split(',').map(part => part.split('=', 2)));
+  const t = Number(parts.t);
+  const received = String(parts.v1 ?? '');
+  const expected = createHmac('sha256', process.env.PIX_WEBHOOK_SECRET!).update(\`\${t}.\`).update(req.body).digest('hex');
 
-  if (received.length !== expected.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(received))) {
+  const fresh = Number.isInteger(t) && Math.abs(Date.now() / 1000 - t) <= 300; // replay: no máximo 5 min
+  if (!fresh || received.length !== expected.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(received))) {
     return res.status(401).end();
   }
 
@@ -127,9 +131,12 @@ app.post('/webhooks/pix', express.raw({ type: 'application/json' }), async (req,
     label: 'Laravel',
     lang: 'php',
     code: `Route::post('/webhooks/pix', function (Request $request) {
-    $expected = hash_hmac('sha256', $request->getContent(), config('services.pix.webhook_secret'));
+    // X-Webhook-Signature: t=<unix>,v1=<hex>, com v1 = HMAC-SHA256 de "<t>.<corpo cru>".
+    parse_str(str_replace(',', '&', (string) $request->header('X-Webhook-Signature')), $signature);
+    $t = (int) ($signature['t'] ?? 0);
+    $expected = hash_hmac('sha256', $t.'.'.$request->getContent(), config('services.pix.webhook_secret'));
 
-    if (! hash_equals($expected, (string) $request->header('X-Signature'))) {
+    if (abs(time() - $t) > 300 || ! hash_equals($expected, (string) ($signature['v1'] ?? ''))) {
         abort(401);
     }
 

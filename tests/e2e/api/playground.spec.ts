@@ -58,10 +58,10 @@ test.describe('playground', () => {
     const other = (await createPlayground(request, merchant.id)).data;
     const url = `/api/central/playground/charges/${data.charge.txid}/webhook`;
     const send = (body: string, signature?: string) => request.post(url, {
-      headers: { 'Content-Type': 'application/json', ...(signature ? { 'X-Signature': signature } : {}), 'X-Webhook-Attempt': '2', 'X-Webhook-Delivery-Id': 'manual' },
+      headers: { 'Content-Type': 'application/json', ...(signature ? { 'X-Webhook-Signature': signature } : {}), 'X-Webhook-Attempt': '2', 'X-Webhook-Delivery-Id': 'manual' },
       data: Buffer.from(body),
     });
-    const sign = (body: string) => createHmac('sha256', merchant.webhook_secret).update(body).digest('hex');
+    const sign = (body: string, t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${createHmac('sha256', merchant.webhook_secret).update(`${t}.${body}`).digest('hex')}`;
 
     const valid = JSON.stringify({ id: randomUUID(), event: 'charge.paid', created_at: new Date().toISOString(), data: { txid: data.charge.txid } });
     const accepted = await send(valid, sign(valid));
@@ -71,6 +71,8 @@ test.describe('playground', () => {
     const unsigned = await send(valid);
     expect(unsigned.status()).toBe(401);
     expect((await send(valid, 'bad')).status()).toBe(401);
+    // Assinatura correta, mas velha: replay.
+    expect((await send(valid, sign(valid, Math.floor(Date.now() / 1000) - 600))).status()).toBe(401);
 
     const garbage = 'not json';
     expect((await envelope(await send(garbage, sign(garbage)))).code).toBe('invalid_payload');

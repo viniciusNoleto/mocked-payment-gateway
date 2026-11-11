@@ -10,6 +10,7 @@ import type { ISimulationSettings } from '#shared/resources/simulation/models/Si
 import type { MerchantChargeCounts, MerchantRow } from './serializers';
 import { EChargeStatus } from '#shared/resources/charge/enums/ChargeStatus';
 import { EApiCode } from '#shared/constants/apiCode';
+import { isUniqueViolation } from './errors';
 
 export type CreateMerchantInput = {
   name: string;
@@ -27,10 +28,9 @@ export async function createMerchant(input: CreateMerchantInput): Promise<{ merc
   const apiKey = input.api_key ?? generateApiKey();
   const webhookSecret = input.webhook_secret ?? generateWebhookSecret();
 
-  const [existing] = await db.select({ id: merchants.id }).from(merchants).where(eq(merchants.api_key_hash, sha256(apiKey))).limit(1);
-  if (existing) throw new ApiError(409, EApiCode.API_KEY_TAKEN);
-
-  const [merchant] = await db.insert(merchants).values({
+  // Sem checagem prévia: a unique de `api_key_hash` decide, inclusive quando duas criações correm juntas
+  // (antes, a segunda passava pelo SELECT e estourava como 500 no INSERT).
+  const inserted = await db.insert(merchants).values({
     name: input.name,
     pix_key: input.pix_key ?? randomUUID(), // chave aleatória (EVP)
     city: input.city ?? 'SAO PAULO',
@@ -41,9 +41,12 @@ export async function createMerchant(input: CreateMerchantInput): Promise<{ merc
     webhook_auth_mode: input.webhook_auth_mode ?? EWebhookAuthMode.HMAC,
     webhook_payload_mode: input.webhook_payload_mode ?? EWebhookPayloadMode.FULL,
     simulation_settings: DEFAULT_SIMULATION_SETTINGS,
-  }).returning();
+  }).returning().catch((error: unknown) => {
+    if (isUniqueViolation(error)) throw new ApiError(409, EApiCode.API_KEY_TAKEN);
+    throw error;
+  });
 
-  return { merchant: merchant!, apiKey, webhookSecret };
+  return { merchant: inserted[0]!, apiKey, webhookSecret };
 }
 
 export async function findMerchant(merchantId: string): Promise<MerchantRow> {
@@ -104,7 +107,8 @@ export async function rotateMerchantApiKey(merchantId: string): Promise<{ mercha
 export async function rotateWebhookSecret(merchantId: string): Promise<string> {
   const secret = generateWebhookSecret();
 
-  await db.update(merchants).set({ webhook_secret: secret, updated_at: new Date() }).where(eq(merchants.id, merchantId));
+  const updated = await db.update(merchants).set({ webhook_secret: secret, updated_at: new Date() }).where(eq(merchants.id, merchantId)).returning({ id: merchants.id });
+  if (updated.length === 0) throw new ApiError(404, EApiCode.NOT_FOUND);
 
   return secret;
 }

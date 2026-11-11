@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/vue-query';
 import { openGatewayStream, type GatewayStreamStatus } from '~/utils/gatewayStream';
 import { GET_CHARGES_KEY } from '~/resources/charge/services/getCharges';
 import { GET_CHARGE_KEY } from '~/resources/charge/services/getCharge';
+import { GET_CHARGE_WEBHOOKS_KEY } from '~/resources/charge/services/getChargeWebhooks';
 import { GET_CHARGE_STATS_KEY } from '~/resources/charge/services/getChargeStats';
 import { GET_MERCHANTS_KEY } from '~/resources/merchant/services/getMerchants';
 import type { AppApiResponse } from '#shared/types/api';
@@ -17,6 +18,8 @@ const activity = ref<IRealtimeMessage[]>([]);
 /** txids criados há instantes, para a linha nova ganhar o destaque de chegada. */
 const arrivals = ref<Record<string, string>>({});
 let close: (() => void) | null = null;
+/** Já esteve ao vivo nesta conexão: o próximo `live` é uma reconexão. */
+let wasLive = false;
 
 /**
  * Canal ao vivo da central (`/api/central/events`, todos os clientes). Cada evento atualiza o cache do
@@ -45,6 +48,8 @@ export function useGatewayStream() {
     queryClient.invalidateQueries({ queryKey: GET_CHARGES_KEY });
     queryClient.invalidateQueries({ queryKey: GET_CHARGE_STATS_KEY });
     queryClient.invalidateQueries({ queryKey: GET_MERCHANTS_KEY });
+    // Toda mudança de estado grava um webhook novo: o histórico da cobrança aberta precisa mostrá-lo.
+    queryClient.invalidateQueries({ queryKey: GET_CHARGE_WEBHOOKS_KEY(txid) });
 
     if (charge) {
       queryClient.setQueryData<AppApiResponse<ICentralChargeDetail>>(GET_CHARGE_KEY(txid), old => old
@@ -55,14 +60,32 @@ export function useGatewayStream() {
     }
   };
 
+  /**
+   * O SSE não reenvia o que passou durante a queda. Ao voltar, tudo o que a tela mostra é recarregado:
+   * sem isso, uma cobrança paga durante a queda só apareceria quando o polling de 5 s a pegasse.
+   */
+  const handleStatus = (next: GatewayStreamStatus) => {
+    if (next === 'live') {
+      if (wasLive) {
+        queryClient.invalidateQueries({ queryKey: GET_CHARGES_KEY });
+        queryClient.invalidateQueries({ queryKey: GET_CHARGE_STATS_KEY });
+        queryClient.invalidateQueries({ queryKey: GET_MERCHANTS_KEY });
+        queryClient.invalidateQueries({ queryKey: ['get-charge'] });
+      }
+      wasLive = true;
+    }
+    status.value = next;
+  };
+
   const connect = () => {
     if (close) return;
-    close = openGatewayStream({ url: '/api/central/events', onMessage: handleMessage, onStatus: next => (status.value = next) });
+    close = openGatewayStream({ url: '/api/central/events', onMessage: handleMessage, onStatus: handleStatus });
   };
 
   const disconnect = () => {
     close?.();
     close = null;
+    wasLive = false;
     status.value = 'idle';
   };
 

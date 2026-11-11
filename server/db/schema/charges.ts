@@ -23,6 +23,8 @@ export const charges = pgTable('charges', {
   cancelled_at: timestamp('cancelled_at', { withTimezone: true }),
   expired_at: timestamp('expired_at', { withTimezone: true }),
   idempotency_key: varchar('idempotency_key', { length: 255 }),
+  // sha256 do corpo da criação: a mesma Idempotency-Key com outro corpo é erro do cliente, não repetição.
+  idempotency_fingerprint: varchar('idempotency_fingerprint', { length: 64 }),
   // Webhook próprio da cobrança (playground da central): quando presente, substitui o do cliente.
   webhook_url: text('webhook_url'),
   created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

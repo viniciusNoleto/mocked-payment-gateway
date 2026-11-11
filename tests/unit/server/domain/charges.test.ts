@@ -83,12 +83,21 @@ describe('charges domain', () => {
       const { merchant: other } = await makeMerchant({ name: 'B' });
 
       const first = await createCharge(merchant, { amount: 100, expires_in: 60 }, 'key-1');
-      const replay = await createCharge(merchant, { amount: 999, expires_in: 60 }, 'key-1');
+      // Mesmo corpo, com os campos em outra ordem: continua sendo a mesma requisição.
+      const replay = await createCharge(merchant, { expires_in: 60, amount: 100 }, 'key-1');
       const otherMerchant = await createCharge(other, { amount: 100, expires_in: 60 }, 'key-1');
 
       expect(replay).toEqual({ charge: first.charge, created: false });
       expect(otherMerchant.created).toBe(true);
       expect(otherMerchant.charge.id).not.toBe(first.charge.id);
+    });
+
+    it('refuses the same Idempotency-Key with a different body (key reused by mistake)', async () => {
+      const { merchant } = await makeMerchant();
+      await createCharge(merchant, { amount: 100, expires_in: 60 }, 'key-1');
+
+      await expect(createCharge(merchant, { amount: 999, expires_in: 60 }, 'key-1')).rejects.toMatchObject({ status: 422, code: 'idempotency_key_mismatch' });
+      expect((await listCharges(merchant.id, { page: 1, perPage: 10 })).total).toBe(1);
     });
 
     it('resolves a race on the same Idempotency-Key to a single charge', async () => {

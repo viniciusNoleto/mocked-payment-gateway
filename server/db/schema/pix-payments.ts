@@ -1,4 +1,5 @@
-import { pgTable, uuid, varchar, bigint, text, timestamp, index } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { pgTable, uuid, varchar, bigint, text, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { merchants } from './merchants';
 import { charges } from './charges';
 
@@ -19,4 +20,7 @@ export const pixPayments = pgTable('pix_payments', {
   created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [
   index('pix_payments_merchant_paid_idx').on(table.merchant_id, table.paid_at),
+  // Uma cobrança é paga por um único Pix: a regra deixa de depender só do lock em confirmChargePayment
+  // e vira garantia do banco. Também é o índice de findPixByChargeId e do ON DELETE SET NULL.
+  uniqueIndex('pix_payments_charge_unique').on(table.charge_id).where(sql`${table.charge_id} is not null`),
 ]);

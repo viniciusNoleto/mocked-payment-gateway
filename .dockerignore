@@ -4,3 +4,12 @@ node_modules
 .git
 .nuxt-e2e
 .output-e2e
+.env
+.env.*
+!.env.example
+test-results
+test-results-demo
+playwright-report
+videos
+project-reviews
+CORRECOES-REVIEW.md

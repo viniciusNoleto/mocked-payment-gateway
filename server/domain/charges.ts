@@ -11,6 +11,7 @@ import { EWebhookEvent } from '#shared/resources/webhook/enums/WebhookEvent';
 import { ERealtimeEvent } from '#shared/resources/realtime/enums/RealtimeEvent';
 import { gatewayConfig } from './config';
 import { isUniqueViolation } from './errors';
+import { canonicalJson, sha256 } from '../utils/crypto';
 import { enqueueWebhook } from './webhooks';
 import { publishRealtimeEvent } from './realtime';
 import { confirmChargePayment } from './payments';
@@ -45,13 +46,31 @@ async function findByIdempotencyKey(merchantId: string, key: string): Promise<Ch
   return existing;
 }
 
+/** Impressão digital do pedido de criação, comparada quando a mesma Idempotency-Key volta. */
+export function chargeFingerprint(input: CreateChargeInput): string {
+  return sha256(canonicalJson(input));
+}
+
+/**
+ * Repetição legítima (mesmo corpo) devolve a cobrança original. Mesma chave com outro corpo é bug do
+ * cliente (chave reaproveitada): responder com a cobrança antiga esconderia o erro, então vira 422.
+ */
+function replayOrMismatch(existing: ChargeRow, fingerprint: string): { charge: ChargeRow; created: false } {
+  if (existing.idempotency_fingerprint && existing.idempotency_fingerprint !== fingerprint) {
+    throw new ApiError(422, EApiCode.IDEMPOTENCY_KEY_MISMATCH);
+  }
+  return { charge: existing, created: false };
+}
+
 /**
  * Cria a cobrança. Com `Idempotency-Key`, uma repetição devolve a cobrança original em vez de criar outra.
  */
 export async function createCharge(merchant: MerchantRow, input: CreateChargeInput, idempotencyKey: string | null): Promise<{ charge: ChargeRow; created: boolean }> {
+  const fingerprint = chargeFingerprint(input);
+
   if (idempotencyKey) {
     const existing = await findByIdempotencyKey(merchant.id, idempotencyKey);
-    if (existing) return { charge: existing, created: false };
+    if (existing) return replayOrMismatch(existing, fingerprint);
   }
 
   const now = new Date();
@@ -80,6 +99,7 @@ export async function createCharge(merchant: MerchantRow, input: CreateChargeInp
         expires_at: new Date(now.getTime() + input.expires_in * 1000),
         auto_pay_at: autoPayAfter != null ? new Date(now.getTime() + autoPayAfter * 1000) : null,
         idempotency_key: idempotencyKey,
+        idempotency_fingerprint: idempotencyKey ? fingerprint : null,
         webhook_url: input.webhook_url ?? null,
       }).returning();
 
@@ -95,7 +115,7 @@ export async function createCharge(merchant: MerchantRow, input: CreateChargeInp
     // Corrida entre duas requisições com a mesma Idempotency-Key: a segunda devolve a primeira.
     if (idempotencyKey) {
       const existing = await findByIdempotencyKey(merchant.id, idempotencyKey);
-      if (existing) return { charge: existing, created: false };
+      if (existing) return replayOrMismatch(existing, fingerprint);
     }
 
     throw new ApiError(409, EApiCode.TXID_TAKEN);
@@ -260,26 +280,23 @@ export async function forceExpireCharge(merchant: MerchantRow, txid: string): Pr
   return expired;
 }
 
-async function loadMerchant(merchantId: string): Promise<MerchantRow | undefined> {
-  const [merchant] = await db.select().from(merchants).where(eq(merchants.id, merchantId)).limit(1);
-  return merchant;
-}
-
-/** Worker: expira cobranças pendentes cujo prazo venceu. */
+/**
+ * Worker: expira cobranças pendentes cujo prazo venceu. O merchant vem no mesmo SELECT (join), em vez de uma
+ * consulta por cobrança. Cada cobrança continua com a própria transação: o status é conferido de novo com a
+ * linha travada, então uma cobrança paga entre o SELECT e a transação não é expirada.
+ */
 export async function expireDueCharges(limit = 100): Promise<number> {
   const due = await db
-    .select({ id: charges.id, merchant_id: charges.merchant_id })
+    .select({ id: charges.id, merchant: merchants })
     .from(charges)
+    .innerJoin(merchants, eq(merchants.id, charges.merchant_id))
     .where(and(eq(charges.status, EChargeStatus.PENDING), lte(charges.expires_at, new Date())))
     .limit(limit);
 
   let expired = 0;
 
-  for (const charge of due) {
-    const merchant = await loadMerchant(charge.merchant_id);
-    if (!merchant) continue;
-
-    const result = await finalizePendingCharge(charge.id, merchant, { status: EChargeStatus.EXPIRED, event: EWebhookEvent.CHARGE_EXPIRED });
+  for (const { id, merchant } of due) {
+    const result = await finalizePendingCharge(id, merchant, { status: EChargeStatus.EXPIRED, event: EWebhookEvent.CHARGE_EXPIRED });
     if (result) expired++;
   }
 

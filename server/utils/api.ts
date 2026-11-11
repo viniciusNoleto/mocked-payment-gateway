@@ -21,6 +21,7 @@ export const API_CODE_MESSAGES: Record<EApiCode, ApiMessage> = {
 
   [EApiCode.CHARGE_CREATED]: msg('Cobrança criada.', 'Cobro creado.', 'Charge created.'),
   [EApiCode.CHARGE_REPLAYED]: msg('Cobrança já criada com esta Idempotency-Key.', 'Cobro ya creado con esta Idempotency-Key.', 'Charge already created with this Idempotency-Key.'),
+  [EApiCode.IDEMPOTENCY_KEY_MISMATCH]: msg('Esta Idempotency-Key já foi usada com outro corpo.', 'Esta Idempotency-Key ya se usó con otro cuerpo.', 'This Idempotency-Key was already used with a different body.'),
   [EApiCode.TXID_TAKEN]: msg('Já existe uma cobrança com este txid.', 'Ya existe un cobro con este txid.', 'A charge with this txid already exists.'),
   [EApiCode.CHARGE_CANCELLED]: msg('Cobrança cancelada.', 'Cobro cancelado.', 'Charge cancelled.'),
   [EApiCode.CHARGE_EXPIRED]: msg('Cobrança expirada.', 'Cobro expirado.', 'Charge expired.'),
@@ -34,6 +35,8 @@ export const API_CODE_MESSAGES: Record<EApiCode, ApiMessage> = {
   [EApiCode.WEBHOOK_SECRET_ROTATED]: msg('Novo segredo do webhook gerado.', 'Nuevo secreto del webhook generado.', 'New webhook secret generated.'),
   [EApiCode.WEBHOOK_RECEIVED]: msg('Webhook recebido.', 'Webhook recibido.', 'Webhook received.'),
   [EApiCode.WEBHOOK_TXID_MISMATCH]: msg('O webhook é de outra cobrança.', 'El webhook es de otro cobro.', 'The webhook belongs to another charge.'),
+  [EApiCode.WEBHOOK_RESENT]: msg('Webhook reenviado. O worker entrega em instantes.', 'Webhook reenviado. El worker lo entrega en instantes.', 'Webhook resent. The worker delivers it shortly.'),
+  [EApiCode.WEBHOOK_NOT_RESENDABLE]: msg('Esta entrega ainda está pendente: o gateway vai tentar de novo sozinho.', 'Esta entrega aún está pendiente: el gateway lo intentará de nuevo solo.', 'This delivery is still pending: the gateway will retry it on its own.'),
 
   [EApiCode.MERCHANT_CREATED]: msg('Cliente criado. Guarde a API key: ela não será exibida de novo.', 'Cliente creado. Guarda la API key: no se mostrará de nuevo.', 'Client created. Store the API key: it will not be shown again.'),
   [EApiCode.MERCHANT_UPDATED]: msg('Cliente atualizado.', 'Cliente actualizado.', 'Client updated.'),

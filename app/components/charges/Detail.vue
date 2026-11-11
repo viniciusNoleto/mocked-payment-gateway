@@ -131,6 +131,8 @@ const fields = computed(() => {
         </div>
       </dl>
 
+      <ChargesWebhooks :txid="charge.txid" />
+
       <div v-if="isPending" class="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" :disabled="expire.isPending.value" @click="expire.mutate(charge.txid)">
           {{ m.detail.expireNow }}

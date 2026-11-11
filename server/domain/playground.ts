@@ -13,12 +13,15 @@ import { EPlaygroundEvent } from '#shared/resources/playground/enums/PlaygroundE
 import { createCharge, findChargeWithMerchant } from './charges';
 import { gatewayConfig } from './config';
 import { publishPlaygroundEvent } from './realtime';
+import { parseWebhookSignature } from './webhooks';
 import type { ChargeRow, MerchantRow, PlaygroundWebhookRow } from './serializers';
 
 /** Faixa do valor sorteado, em centavos: de R$ 1,00 a R$ 500,00. */
 const MIN_AMOUNT = 100;
 const MAX_AMOUNT = 50_000;
 const EXPIRES_IN = 10 * 60;
+/** Janela aceita entre o `t` da assinatura e o relógio de quem recebe: o que for mais velho é tratado como replay. */
+export const SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
 
 /** Endpoint próprio da cobrança: o worker entrega os webhooks dela aqui, e não no sistema do cliente. */
 export function playgroundWebhookUrl(txid: string): string {
@@ -57,16 +60,25 @@ export async function listPlaygroundWebhooks(chargeId: string): Promise<Playgrou
 
 export type PlaygroundWebhookRequest = {
   rawBody: string;
+  /** Header `X-Webhook-Signature` (`t=<unix>,v1=<hex>`). */
   signature?: string;
   token?: string;
   deliveryId?: string;
   attempt?: string;
 };
 
-/** Valida a origem como o sistema do cliente faria: HMAC do corpo cru ou token, com o segredo do cliente. */
-function isAuthentic(merchant: MerchantRow, request: PlaygroundWebhookRequest): boolean {
+/**
+ * Valida a origem como o sistema do cliente deve fazer: com token, compara o segredo; com HMAC, recalcula a
+ * assinatura sobre `"<t>.<corpo cru>"` e recusa carimbos fora da janela (replay).
+ */
+function isAuthentic(merchant: MerchantRow, request: PlaygroundWebhookRequest, now = Date.now()): boolean {
   if (merchant.webhook_auth_mode === EWebhookAuthMode.TOKEN) return safeEqual(request.token ?? '', merchant.webhook_secret);
-  return safeEqual(request.signature ?? '', hmacSha256(merchant.webhook_secret, request.rawBody));
+
+  const parsed = parseWebhookSignature(request.signature);
+  if (!parsed) return false;
+  if (Math.abs(Math.floor(now / 1000) - parsed.timestamp) > SIGNATURE_TOLERANCE_SECONDS) return false;
+
+  return safeEqual(parsed.signature, hmacSha256(merchant.webhook_secret, `${parsed.timestamp}.${request.rawBody}`));
 }
 
 function parsePayload(rawBody: string): IWebhookPayload {

@@ -19,7 +19,7 @@ function sanitize(value: string, maxLength: number): string {
   return value
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
-    .replace(/[^A-Za-z0-9 .\-]/g, '')
+    .replace(/[^A-Za-z0-9 .-]/g, '')
     .replace(/\s+/g, ' ')
     .toUpperCase()
     .trim()

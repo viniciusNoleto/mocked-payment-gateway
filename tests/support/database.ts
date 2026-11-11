@@ -9,7 +9,7 @@ const rootDir = path.resolve(import.meta.dirname, '../..');
 loadEnv({ path: path.join(rootDir, '.env'), quiet: true });
 
 /** Tabelas do schema, na ordem em que o TRUNCATE ... CASCADE as limpa. */
-const TABLES = ['playground_webhooks', 'webhook_attempts', 'webhook_deliveries', 'pix_payments', 'charges', 'merchants'];
+export const TABLES = ['playground_webhooks', 'webhook_attempts', 'webhook_deliveries', 'pix_payments', 'charges', 'merchants'];
 
 /** Conexão com o Postgres do `.env`, mas num banco próprio para os testes (nunca o de desenvolvimento). */
 export function testDatabaseEnv(suffix: 'test' | 'e2e' | 'demo'): Record<string, string> {

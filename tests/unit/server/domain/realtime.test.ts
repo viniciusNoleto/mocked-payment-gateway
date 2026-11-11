@@ -3,6 +3,7 @@ import { db } from '../../../../server/utils/db';
 import {
   publishPlaygroundEvent,
   publishRealtimeEvent,
+  realtimeListenerStatus,
   startRealtimeListener,
   subscribeChargeRealtime,
   subscribeRealtime,
@@ -30,8 +31,8 @@ describe('realtime (LISTEN/NOTIFY)', () => {
 
   beforeAll(async () => {
     stop = startRealtimeListener();
-    // Dá tempo ao LISTEN de ser registrado antes do primeiro NOTIFY.
-    await new Promise(resolve => setTimeout(resolve, 500));
+    // Espera o LISTEN estar de fato registrado (em vez de um tempo fixo) antes do primeiro NOTIFY.
+    await eventually(() => (realtimeListenerStatus().listening ? true : undefined));
   });
 
   afterAll(async () => {

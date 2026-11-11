@@ -3,8 +3,6 @@ import type { IPix } from '#shared/resources/pix/models/Pix';
 import type { PaginatedResponse } from '#shared/types/api';
 import { central, envelope, expect, integration, test } from '../support/fixtures';
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
 test.describe('simulation per charge (central)', () => {
   test('pays the exact amount, with the given payer, only once', async ({ request, merchant }) => {
     const charge = await integration(request, merchant.api_key).createCharge({ amount: 4321 });
@@ -45,8 +43,9 @@ test.describe('simulation per charge (central)', () => {
     const charge = await api.createCharge();
 
     const paid = await envelope(await central(request).pay(charge.txid, { webhook: { mode: 'skip' } }));
-    await sleep(1200);
 
+    // A entrega nasce `dropped` na mesma transação do pagamento e o worker nunca a reserva: não há o que esperar.
+    expect((await central(request).webhooks(charge.txid)).map(delivery => delivery.status)).toEqual(['dropped']);
     expect(receiver.received).toEqual([]);
     const reconciled = (await envelope<PaginatedResponse<IPix>>(await api.get(`/api/received?txid=${charge.txid}`))).data;
     expect(reconciled.items.map(pix => pix.e2e_id)).toEqual([paid.data.pix.e2e_id]);
@@ -54,14 +53,15 @@ test.describe('simulation per charge (central)', () => {
 
   test('delays the webhook by delay_seconds', async ({ request, hookedMerchant, receiver }) => {
     const charge = await integration(request, hookedMerchant.api_key).createCharge();
-    const startedAt = Date.now();
 
     await central(request).pay(charge.txid, { webhook: { delay_seconds: 2 } });
-    await sleep(1000);
-    expect(receiver.received).toEqual([]);
 
-    await receiver.waitFor(hook => hook.body?.event === 'charge.paid');
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(2000);
+    // O atraso é o agendamento gravado, não o relógio do teste: a primeira tentativa fica para depois de 2 s.
+    const [scheduled] = await central(request).webhooks(charge.txid);
+    expect(Date.parse(scheduled!.next_attempt_at!) - Date.parse(scheduled!.created_at)).toBeGreaterThanOrEqual(2000);
+
+    const [webhook] = await receiver.waitFor(hook => hook.body?.event === 'charge.paid');
+    expect(Date.parse(String(webhook!.headers['x-webhook-timestamp']))).toBeGreaterThanOrEqual(Date.parse(scheduled!.next_attempt_at!));
   });
 
   test('duplicates the webhook with the same X-Webhook-Id', async ({ request, hookedMerchant, receiver }) => {
@@ -141,8 +141,8 @@ test.describe('simulation per client (scenarios)', () => {
     const charge = await integration(request, hookedMerchant.api_key).createCharge();
 
     await central(request).pay(charge.txid);
-    await sleep(1200);
 
+    expect((await central(request).webhooks(charge.txid)).map(delivery => delivery.status)).toEqual(['dropped']);
     expect(receiver.received).toEqual([]);
   });
 

@@ -1,16 +1,27 @@
 import { gatewayConfig } from '../domain/config';
-import { runWorkerTick } from '../domain/worker';
+import { drainWorker, runWorkerTick } from '../domain/worker';
+import { closeDb } from '../utils/db';
 
-/** Worker em processo: substitui fila + scheduler (queue:work / schedule:run do Laravel). */
+/**
+ * Worker em processo: substitui fila + scheduler (queue:work / schedule:run do Laravel).
+ * No desligamento, para de agendar, espera a rodada em andamento (uma entrega no meio do caminho não fica
+ * presa até a reserva vencer) e só então fecha o pool do Postgres.
+ */
 export default defineNitroPlugin((nitroApp) => {
   if (import.meta.prerender) return;
 
   const { workerEnabled, workerIntervalMs } = gatewayConfig();
-  if (!workerEnabled) return;
+  let timer: NodeJS.Timeout | null = null;
 
-  const timer = setInterval(() => {
-    runWorkerTick({ wait: false }).catch(error => console.error('[worker]', error));
-  }, workerIntervalMs);
+  if (workerEnabled) {
+    timer = setInterval(() => {
+      runWorkerTick({ wait: false }).catch(error => console.error('[worker]', error));
+    }, workerIntervalMs);
+  }
 
-  nitroApp.hooks.hook('close', () => clearInterval(timer));
+  nitroApp.hooks.hook('close', async () => {
+    if (timer) clearInterval(timer);
+    await drainWorker();
+    await closeDb();
+  });
 });

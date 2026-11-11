@@ -4,12 +4,18 @@ import type { PaginatedResponse } from '#shared/types/api';
 import { central, envelope, expect, integration, test } from '../support/fixtures';
 
 test.describe('integration API: service', () => {
-  test('health answers ok with the database up', async ({ request }) => {
+  test('health answers ok with the database, the worker and the realtime listener up', async ({ request }) => {
+    // Logo após subir, o worker pode não ter fechado a primeira rodada ainda.
+    await expect.poll(async () => (await envelope(await request.get('/api/health'))).data.checks.worker.last_tick_at).not.toBeNull();
     const response = await request.get('/api/health');
     const body = await envelope(response);
 
     expect(response.status()).toBe(200);
-    expect(body).toMatchObject({ success: true, code: 'ok', data: { status: 'ok' } });
+    expect(body).toMatchObject({
+      success: true,
+      code: 'ok',
+      data: { status: 'ok', checks: { database: 'ok', realtime: 'ok', worker: { status: 'ok', last_errors: [] } } },
+    });
     expect(Date.parse(body.data.time)).not.toBeNaN();
   });
 
@@ -135,12 +141,17 @@ test.describe('integration API: charges', () => {
     const api = integration(request, merchant.api_key);
     const created = await api.createCharge({ amount: 5000 }, { 'Idempotency-Key': 'order-1' });
 
-    const replay = await api.post('/api/charges', { amount: 9999 }, { 'Idempotency-Key': 'order-1' });
+    const replay = await api.post('/api/charges', { amount: 5000 }, { 'Idempotency-Key': 'order-1' });
     const replayBody = await envelope<ICharge>(replay);
 
     expect(replay.status()).toBe(200);
     expect(replayBody.code).toBe('charge_replayed');
     expect(replayBody.data).toEqual(created);
+
+    // Mesma chave com outro corpo: a chave foi reaproveitada por engano, e isso não pode virar sucesso.
+    const mismatch = await api.post('/api/charges', { amount: 9999 }, { 'Idempotency-Key': 'order-1' });
+    expect(mismatch.status()).toBe(422);
+    expect(await envelope(mismatch)).toEqual({ success: false, code: 'idempotency_key_mismatch', data: null });
 
     const tooLong = await api.post('/api/charges', { amount: 100 }, { 'Idempotency-Key': 'k'.repeat(256) });
     expect(tooLong.status()).toBe(422);

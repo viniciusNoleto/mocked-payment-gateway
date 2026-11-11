@@ -1,24 +1,17 @@
 import { getRouterParam } from 'h3';
-import { defineCentralStreamHandler } from '../../../../../utils/auth';
+import { defineCentralStreamHandler, pipeRealtimeToStream } from '../../../../../utils/auth';
+import { ApiError } from '../../../../../utils/api';
+import { TXID_REGEX } from '../../../../../utils/pix/ids';
 import { subscribeChargeRealtime } from '../../../../../domain/realtime';
-
-const HEARTBEAT_MS = 20_000;
+import { EApiCode } from '#shared/constants/apiCode';
 
 /** Playground: só os eventos desta cobrança (SSE), inclusive cada webhook que o endpoint dela recebe. */
-export default defineCentralStreamHandler((event, stream) => {
-  const unsubscribe = subscribeChargeRealtime(getRouterParam(event, 'txid')!, (message) => {
-    stream.push({ id: message.id, event: message.event, data: JSON.stringify(message) }).catch(() => {});
-  });
-
-  const heartbeat = setInterval(() => {
-    stream.push({ event: 'ping', data: '{}' }).catch(() => {});
-  }, HEARTBEAT_MS);
-
-  stream.onClosed(async () => {
-    clearInterval(heartbeat);
-    unsubscribe();
-    await stream.close();
-  });
-
-  stream.push({ event: 'ready', data: '{}' }).catch(() => {});
-});
+export default defineCentralStreamHandler(
+  (event, stream) => {
+    pipeRealtimeToStream(stream, listener => subscribeChargeRealtime(getRouterParam(event, 'txid')!, listener));
+  },
+  // Um txid inválido nunca terá eventos: recusa antes de abrir uma conexão que ficaria pendurada à toa.
+  (event) => {
+    if (!TXID_REGEX.test(getRouterParam(event, 'txid') ?? '')) throw new ApiError(404, EApiCode.NOT_FOUND);
+  },
+);

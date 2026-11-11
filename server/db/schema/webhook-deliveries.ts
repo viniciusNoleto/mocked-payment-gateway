@@ -16,11 +16,14 @@ export const webhookDeliveries = pgTable('webhook_deliveries', {
   last_status_code: integer('last_status_code'),
   last_error: text('last_error'),
   delivered_at: timestamp('delivered_at', { withTimezone: true }),
+  // Reenvio manual pela central: a entrega nova aponta para a original, que fica intacta no histórico.
+  resent_from: uuid('resent_from'),
   created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [
   index('webhook_deliveries_status_next_idx').on(table.status, table.next_attempt_at),
   index('webhook_deliveries_merchant_created_idx').on(table.merchant_id, table.created_at),
+  index('webhook_deliveries_txid_idx').on(table.txid),
 ]);
 
 export const webhookAttempts = pgTable('webhook_attempts', {

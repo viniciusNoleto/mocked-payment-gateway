@@ -30,7 +30,7 @@ export const integrationDocs: DocsPageDefinition = ({ origin }) => ({
         title: 'Cadastre a URL do webhook',
         blocks: [
           { type: 'p', text: 'Na central, em [Clientes](/clientes), edite o cliente e informe a URL, o `auth_mode` e o `payload_mode`. A API de integração não altera configurações: tudo fica na central. Com o gateway no Docker e o seu sistema no host, use `host.docker.internal` no lugar de `localhost`.' },
-          { type: 'p', text: '`auth_mode: hmac` assina o corpo com o segredo no header `X-Signature`; `token` manda o próprio segredo em `X-Webhook-Token`. `payload_mode: minimal` manda só o `txid` e obriga o sistema a consultar a cobrança.' },
+          { type: 'p', text: '`auth_mode: hmac` assina o carimbo de tempo e o corpo com o segredo no header `X-Webhook-Signature`; `token` manda o próprio segredo em `X-Webhook-Token`. `payload_mode: minimal` manda só o `txid` e obriga o sistema a consultar a cobrança.' },
         ],
       },
       {
@@ -115,7 +115,7 @@ export const integrationDocs: DocsPageDefinition = ({ origin }) => ({
         title: 'Registra la URL del webhook',
         blocks: [
           { type: 'p', text: 'En la central, en [Clientes](/clientes), edita el cliente e indica la URL, el `auth_mode` y el `payload_mode`. La API de integración no cambia configuraciones: todo queda en la central. Con el gateway en Docker y tu sistema en el host, usa `host.docker.internal` en lugar de `localhost`.' },
-          { type: 'p', text: '`auth_mode: hmac` firma el cuerpo con el secreto en el header `X-Signature`; `token` envía el propio secreto en `X-Webhook-Token`. `payload_mode: minimal` envía solo el `txid` y obliga al sistema a consultar el cobro.' },
+          { type: 'p', text: '`auth_mode: hmac` firma la marca de tiempo y el cuerpo con el secreto en el header `X-Webhook-Signature`; `token` envía el propio secreto en `X-Webhook-Token`. `payload_mode: minimal` envía solo el `txid` y obliga al sistema a consultar el cobro.' },
         ],
       },
       {
@@ -200,7 +200,7 @@ export const integrationDocs: DocsPageDefinition = ({ origin }) => ({
         title: 'Register the webhook URL',
         blocks: [
           { type: 'p', text: 'In the center, under [Clients](/clientes), edit the client and set the URL, `auth_mode` and `payload_mode`. The integration API does not change settings: everything stays in the center. With the gateway in Docker and your system on the host, use `host.docker.internal` instead of `localhost`.' },
-          { type: 'p', text: '`auth_mode: hmac` signs the body with the secret in the `X-Signature` header; `token` sends the secret itself in `X-Webhook-Token`. `payload_mode: minimal` sends only the `txid` and makes the system look the charge up.' },
+          { type: 'p', text: '`auth_mode: hmac` signs the timestamp and the body with the secret in the `X-Webhook-Signature` header; `token` sends the secret itself in `X-Webhook-Token`. `payload_mode: minimal` sends only the `txid` and makes the system look the charge up.' },
         ],
       },
       {

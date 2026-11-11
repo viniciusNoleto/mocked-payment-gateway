@@ -1,7 +1,6 @@
 import type { ERealtimeEvent } from '../enums/RealtimeEvent';
-import type { ICharge } from '../../charge/models/Charge';
+import type { ICharge, IChargeMerchant } from '../../charge/models/Charge';
 import type { IPix } from '../../pix/models/Pix';
-import type { IChargeMerchant } from '../../charge/models/Charge';
 
 export interface IRealtimeData {
   txid: string | null;

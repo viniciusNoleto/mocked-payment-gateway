@@ -28,6 +28,7 @@ describe('gatewayConfig', () => {
       workerIntervalMs: '500',
       webhookTimeoutMs: 2000,
       webhookRetrySchedule: '5,15',
+      retentionDays: '7',
     });
 
     expect(gatewayConfig()).toEqual({
@@ -37,12 +38,15 @@ describe('gatewayConfig', () => {
       workerIntervalMs: 500,
       webhookTimeoutMs: 2000,
       webhookRetrySchedule: [5, 15],
+      retentionDays: 7,
     });
   });
 
   it('falls back to safe defaults for invalid numbers', () => {
     Object.assign(runtimeConfig, { workerIntervalMs: 'abc', webhookTimeoutMs: 0, workerEnabled: false });
 
-    expect(gatewayConfig()).toMatchObject({ workerEnabled: false, workerIntervalMs: 1000, webhookTimeoutMs: 5000 });
+    Object.assign(runtimeConfig, { retentionDays: -1 });
+
+    expect(gatewayConfig()).toMatchObject({ workerEnabled: false, workerIntervalMs: 1000, webhookTimeoutMs: 5000, retentionDays: 30 });
   });
 });

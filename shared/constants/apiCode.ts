@@ -16,6 +16,7 @@ export enum EApiCode {
 
   CHARGE_CREATED = 'charge_created',
   CHARGE_REPLAYED = 'charge_replayed',
+  IDEMPOTENCY_KEY_MISMATCH = 'idempotency_key_mismatch',
   TXID_TAKEN = 'txid_taken',
   CHARGE_CANCELLED = 'charge_cancelled',
   CHARGE_EXPIRED = 'charge_expired',
@@ -29,6 +30,8 @@ export enum EApiCode {
   WEBHOOK_SECRET_ROTATED = 'webhook_secret_rotated',
   WEBHOOK_RECEIVED = 'webhook_received',
   WEBHOOK_TXID_MISMATCH = 'webhook_txid_mismatch',
+  WEBHOOK_RESENT = 'webhook_resent',
+  WEBHOOK_NOT_RESENDABLE = 'webhook_not_resendable',
 
   MERCHANT_CREATED = 'merchant_created',
   MERCHANT_UPDATED = 'merchant_updated',

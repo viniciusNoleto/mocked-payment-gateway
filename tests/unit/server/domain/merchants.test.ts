@@ -59,6 +59,15 @@ describe('merchants domain', () => {
 
       await expect(createMerchant({ name: 'B', api_key: 'mpg_test_same' })).rejects.toMatchObject({ status: 409, code: 'api_key_taken' });
     });
+
+    it('turns a race on the same api key into one merchant and a 409, not a 500', async () => {
+      const results = await Promise.allSettled(Array.from({ length: 4 }, (_, i) => createMerchant({ name: `R${i}`, api_key: 'mpg_test_race' })));
+
+      expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+      for (const result of results.filter(result => result.status === 'rejected')) {
+        expect((result as PromiseRejectedResult).reason).toMatchObject({ status: 409, code: 'api_key_taken' });
+      }
+    });
   });
 
   it('findMerchant returns the row or a 404 ApiError', async () => {
@@ -124,6 +133,10 @@ describe('merchants domain', () => {
     expect(secret).toMatch(/^whsec_/);
     expect(secret).not.toBe(webhookSecret);
     expect((await findMerchant(merchant.id)).webhook_secret).toBe(secret);
+  });
+
+  it('rotateWebhookSecret answers 404 for an unknown merchant', async () => {
+    await expect(rotateWebhookSecret('00000000-0000-4000-8000-000000000000')).rejects.toMatchObject({ status: 404, code: 'not_found' });
   });
 
   it('updateSimulationSettings merges partial settings in the database', async () => {

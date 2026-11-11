@@ -5,6 +5,8 @@ export type GatewayConfig = {
   workerIntervalMs: number;
   webhookTimeoutMs: number;
   webhookRetrySchedule: number[];
+  /** Dias de histórico de webhooks guardados antes da limpeza do worker. */
+  retentionDays: number;
 };
 
 export function parseRetrySchedule(value: unknown): number[] {
@@ -28,5 +30,6 @@ export function gatewayConfig(): GatewayConfig {
     workerIntervalMs: Number(config.workerIntervalMs) || 1000,
     webhookTimeoutMs: Number(config.webhookTimeoutMs) || 5000,
     webhookRetrySchedule: parseRetrySchedule(config.webhookRetrySchedule),
+    retentionDays: Number(config.retentionDays) > 0 ? Number(config.retentionDays) : 30,
   };
 }

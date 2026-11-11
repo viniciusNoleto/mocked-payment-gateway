@@ -7,6 +7,8 @@ import { createChargeService } from '~/resources/charge/services/createCharge';
 import { payChargeService } from '~/resources/charge/services/payCharge';
 import { expireChargeService } from '~/resources/charge/services/expireCharge';
 import { cancelChargeService } from '~/resources/charge/services/cancelCharge';
+import { getChargeWebhooksService, GET_CHARGE_WEBHOOKS_KEY } from '~/resources/charge/services/getChargeWebhooks';
+import { resendWebhookService } from '~/resources/webhook/services/resendWebhook';
 import { getMerchantsService } from '~/resources/merchant/services/getMerchants';
 import { getMerchantService } from '~/resources/merchant/services/getMerchant';
 import { createMerchantService } from '~/resources/merchant/services/createMerchant';
@@ -79,6 +81,19 @@ describe('services', () => {
     it('cancelChargeService', () => {
       cancelChargeService({ txid: 'abc' });
       expect(appClient.post).toHaveBeenCalledWith('/api/central/charges/abc/cancel', { body: {} });
+    });
+  });
+
+  describe('webhook', () => {
+    it('getChargeWebhooksService', () => {
+      getChargeWebhooksService({ ...ctx, txid: 'abc' });
+      expect(appClient.get).toHaveBeenCalledWith('/api/central/charges/abc/webhooks', { signal });
+      expect(GET_CHARGE_WEBHOOKS_KEY('abc')).toEqual(['get-charge-webhooks', 'abc']);
+    });
+
+    it('resendWebhookService', () => {
+      resendWebhookService({ deliveryId: 'd1' });
+      expect(appClient.post).toHaveBeenCalledWith('/api/central/webhooks/d1/resend', { body: {} });
     });
   });
 

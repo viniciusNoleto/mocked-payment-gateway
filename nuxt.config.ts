@@ -4,11 +4,11 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-10-01',
   devtools: { enabled: false },
 
-  modules: ['shadcn-nuxt'],
+  modules: ['shadcn-nuxt', '@nuxt/eslint'],
 
   css: ['~/assets/css/main.css', 'vue-sonner/style.css'],
 
-  // O painel guarda a API key no navegador: renderizar no servidor não ajuda e só gera divergência de hidratação.
+  // O painel é uma SPA ao vivo (SSE + TanStack Query) sobre a central: renderizar no servidor não acrescenta nada.
   ssr: false,
 
   app: {
@@ -30,18 +30,21 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    // Central aberta (/api/central/* e o painel): vê e gerencia todos os clientes, sem login. Desligue fora de ambientes de teste.
-    centralEnabled: true,
+    // Central aberta (/api/central/* e o painel): vê e gerencia todos os clientes, sem login.
+    // Desligada por padrão: quem sobe o gateway liga de propósito (NUXT_CENTRAL_ENABLED=true, como no .env.example).
+    centralEnabled: false,
     // URL pública do gateway, usada na URL de location embutida no BR Code.
     publicBaseUrl: 'http://localhost:3000',
     // Como o próprio servidor se alcança: o worker entrega aqui os webhooks das cobranças do playground.
     internalBaseUrl: 'http://127.0.0.1:3000',
-    // Worker em processo: entrega de webhooks, expiração, auto-pagamento e devoluções.
+    // Worker em processo: entrega de webhooks, expiração e auto-pagamento.
     workerEnabled: true,
     workerIntervalMs: 1000,
     webhookTimeoutMs: 5000,
     // Segundos entre retentativas de webhook. A primeira entrega é imediata.
     webhookRetrySchedule: '10,30,60,300,900,1800,3600,7200,14400,28800',
+    // Dias de histórico de webhooks (entregas, tentativas e o que o playground recebeu) antes da limpeza.
+    retentionDays: 30,
   },
 
   typescript: {

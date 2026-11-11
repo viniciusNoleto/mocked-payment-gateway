@@ -28,8 +28,8 @@ useHead({
 });
 </script>
 
+<!-- Moldura fixa: sidebar, barra superior e rodapé ficam parados; só o <main> rola. -->
 <template>
-  <!-- Moldura fixa: sidebar, barra superior e rodapé ficam parados; só o <main> rola. -->
   <div class="flex h-dvh flex-col overflow-hidden bg-frame lg:grid lg:grid-cols-[228px_minmax(0,1fr)] lg:grid-rows-[48px_minmax(0,1fr)_auto]">
     <aside class="hidden flex-col gap-8 px-3 pt-2.5 pb-4 lg:row-span-3 lg:flex">
       <AppWordmark />

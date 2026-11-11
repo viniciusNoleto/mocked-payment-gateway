@@ -61,6 +61,34 @@ export function defineCentralHandler<T>(handler: (event: H3Event) => Promise<Api
 
 type EventStream = ReturnType<typeof createEventStream>;
 
+/** Evento periódico sem dados: mantém proxies e o navegador com a conexão aberta. */
+const SSE_HEARTBEAT_MS = 20_000;
+
+type StreamMessage = { id: string; event: string };
+
+/**
+ * Liga uma assinatura do bus de tempo real a um stream SSE: repassa cada mensagem, manda `ping` periódico,
+ * avisa `ready` e, quando o cliente desconecta, desfaz a assinatura (sem isso, cada aba fechada deixaria um
+ * listener para trás). É o corpo comum dos três streams: merchant, central e cobrança do playground.
+ */
+export function pipeRealtimeToStream<T extends StreamMessage>(stream: EventStream, subscribe: (listener: (message: T) => void) => () => void): void {
+  const unsubscribe = subscribe((message) => {
+    stream.push({ id: message.id, event: message.event, data: JSON.stringify(message) }).catch(() => {});
+  });
+
+  const heartbeat = setInterval(() => {
+    stream.push({ event: 'ping', data: '{}' }).catch(() => {});
+  }, SSE_HEARTBEAT_MS);
+
+  stream.onClosed(async () => {
+    clearInterval(heartbeat);
+    unsubscribe();
+    await stream.close();
+  });
+
+  stream.push({ event: 'ready', data: '{}' }).catch(() => {});
+}
+
 function openStream(event: H3Event, start: (stream: EventStream) => void) {
   const stream = createEventStream(event);
   start(stream);
@@ -86,11 +114,15 @@ export function defineMerchantStreamHandler(handler: (event: H3Event, merchant: 
   });
 }
 
-/** Stream da central: eventos de todos os clientes. */
-export function defineCentralStreamHandler(handler: (event: H3Event, stream: EventStream) => void) {
+/**
+ * Stream da central: eventos de todos os clientes. `validate` roda antes de abrir o stream; um `ApiError`
+ * lançado nele ainda vira envelope (depois que o stream abre, não há mais como responder com erro).
+ */
+export function defineCentralStreamHandler(handler: (event: H3Event, stream: EventStream) => void, validate?: (event: H3Event) => void) {
   return defineEventHandler((event) => {
     try {
       requireCentral(event);
+      validate?.(event);
     } catch (error) {
       if (error instanceof ApiError) return { ...apiError(event, error.code, error.status), message: API_CODE_MESSAGES[error.code] };
       throw error;

@@ -2,7 +2,7 @@
 import { Check, Copy } from '@lucide/vue';
 import { useClipboard } from '@vueuse/core';
 
-const props = withDefaults(defineProps<{ value: string; label?: string; showText?: boolean }>(), { showText: false });
+const props = withDefaults(defineProps<{ value: string; label?: string; showText?: boolean }>(), { label: undefined, showText: false });
 
 const { m } = useI18n();
 const text = computed(() => props.label ?? m.value.common.copy);

@@ -1,12 +1,22 @@
 import { createHmac } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '../../../../server/utils/db';
 import { webhookAttempts, webhookDeliveries } from '../../../../server/db/schema';
-import { deliverDueWebhooks, enqueueWebhook, signWebhookBody } from '../../../../server/domain/webhooks';
+import {
+  deliverDueWebhooks,
+  enqueueWebhook,
+  listChargeDeliveries,
+  parseWebhookSignature,
+  resendDelivery,
+  signWebhookBody,
+  signWebhookPayload,
+} from '../../../../server/domain/webhooks';
 import { EWebhookEvent } from '#shared/resources/webhook/enums/WebhookEvent';
 import { startWebhookReceiver, type WebhookReceiver } from '../../../support/webhookReceiver';
 import { runtimeConfig } from '../../../support/nitro';
-import { deliveriesOf, makeDeliveriesDue, makeMerchant } from './fixtures';
+import { deliveriesOf, makeCharge, makeDeliveriesDue, makeMerchant } from './fixtures';
+import { confirmChargePayment } from '../../../../server/domain/payments';
+import { EChargeConfirmationSource } from '#shared/resources/charge/enums/ChargeConfirmationSource';
 
 const OPTIONS = { txid: 'tx1', fullData: { txid: 'tx1', full: true }, minimalData: { txid: 'tx1' } };
 
@@ -75,6 +85,16 @@ describe('webhooks domain', () => {
     expect(signWebhookBody('s3cret', '{"a":1}')).toBe(createHmac('sha256', 's3cret').update('{"a":1}').digest('hex'));
   });
 
+  it('signWebhookPayload signs "t.body" and parseWebhookSignature reads it back', () => {
+    const header = signWebhookPayload('s3cret', '{"a":1}', 1_700_000_000);
+
+    expect(header).toBe(`t=1700000000,v1=${createHmac('sha256', 's3cret').update('1700000000.{"a":1}').digest('hex')}`);
+    expect(parseWebhookSignature(header)).toEqual({ timestamp: 1_700_000_000, signature: header.split('v1=')[1] });
+    expect(parseWebhookSignature(undefined)).toBeNull();
+    expect(parseWebhookSignature('v1=abc')).toBeNull();
+    expect(parseWebhookSignature('t=abc,v1=abc')).toBeNull();
+  });
+
   describe('deliverDueWebhooks', () => {
     let receiver: WebhookReceiver;
 
@@ -109,6 +129,11 @@ describe('webhooks domain', () => {
       expect(request!.headers['x-webhook-token']).toBeUndefined();
       expect(new Date(String(request!.headers['x-webhook-timestamp'])).getTime()).not.toBeNaN();
 
+      // A assinatura com carimbo cobre "t.corpo", e o t é o mesmo instante do X-Webhook-Timestamp.
+      const signed = parseWebhookSignature(String(request!.headers['x-webhook-signature']))!;
+      expect(signed.signature).toBe(createHmac('sha256', webhookSecret).update(`${signed.timestamp}.${request!.rawBody}`).digest('hex'));
+      expect(signed.timestamp).toBe(Math.floor(Date.parse(String(request!.headers['x-webhook-timestamp'])) / 1000));
+
       const stored = await reloadDelivery(delivery!.id);
       expect(stored).toMatchObject({ status: 'delivered', attempts: 1, next_attempt_at: null, last_status_code: 204, last_error: null });
       expect(stored.delivered_at).toBeInstanceOf(Date);
@@ -123,6 +148,7 @@ describe('webhooks domain', () => {
 
       expect(receiver.received[0]!.headers['x-webhook-token']).toBe(webhookSecret);
       expect(receiver.received[0]!.headers['x-signature']).toBeUndefined();
+      expect(receiver.received[0]!.headers['x-webhook-signature']).toBeUndefined();
     });
 
     it('retries on non-2xx following the schedule, then gives up as failed', async () => {
@@ -175,6 +201,49 @@ describe('webhooks domain', () => {
       expect(failed.last_error).toMatch(/fetch failed|ECONNREFUSED/i);
     });
 
+    it('fails at once, without calling it, a destination that is link-local (SSRF)', async () => {
+      const { merchant } = await makeMerchant({ webhook_url: 'http://169.254.169.254/latest/meta-data/' });
+      const [delivery] = await enqueueWebhook(db, merchant, EWebhookEvent.CHARGE_PAID, OPTIONS);
+
+      expect(await deliverDueWebhooks()).toBe(1);
+
+      const stored = await reloadDelivery(delivery!.id);
+      expect(stored).toMatchObject({ status: 'failed', attempts: 1, next_attempt_at: null, last_status_code: null });
+      expect(stored.last_error).toMatch(/^Error: blocked_destination/);
+    });
+
+    it('reserves a delivery for longer than the request timeout', async () => {
+      runtimeConfig.webhookTimeoutMs = 90_000;
+      const { merchant } = await makeMerchant({ webhook_url: receiver.url() });
+      const [delivery] = await enqueueWebhook(db, merchant, EWebhookEvent.CHARGE_PAID, OPTIONS);
+      receiver.respondWith({ status: 200, delayMs: 300 });
+
+      const running = deliverDueWebhooks();
+      await receiver.waitFor(() => true);
+      const leased = await reloadDelivery(delivery!.id);
+      // Reserva = timeout + folga: outra instância não retoma a entrega enquanto a tentativa pode estar em curso.
+      expect(leased.next_attempt_at!.getTime() - Date.now()).toBeGreaterThan(90_000);
+
+      await running;
+      expect((await reloadDelivery(delivery!.id)).status).toBe('delivered');
+    });
+
+    it('does not overwrite a delivery that changed while the attempt was in flight (lost lease)', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { merchant } = await makeMerchant({ webhook_url: receiver.url() });
+      const [delivery] = await enqueueWebhook(db, merchant, EWebhookEvent.CHARGE_PAID, OPTIONS);
+      receiver.respondWith({ status: 500, delayMs: 300 });
+
+      const running = deliverDueWebhooks();
+      await receiver.waitFor(() => true);
+      // Outra instância retomou e concluiu a entrega enquanto esta tentativa esperava a resposta.
+      await db.update(webhookDeliveries).set({ status: 'delivered', attempts: 1 }).where(eq(webhookDeliveries.id, delivery!.id));
+      await running;
+
+      expect(await reloadDelivery(delivery!.id)).toMatchObject({ status: 'delivered', attempts: 1 });
+      expect(await attemptsOf(delivery!.id)).toHaveLength(1);
+    });
+
     it('never delivers dropped or future deliveries, and claims each one once', async () => {
       const { merchant } = await makeMerchant({ webhook_url: receiver.url() });
       await enqueueWebhook(db, merchant, EWebhookEvent.CHARGE_PAID, { ...OPTIONS, skip: true });
@@ -186,6 +255,62 @@ describe('webhooks domain', () => {
       expect(attempted.reduce((sum, value) => sum + value, 0)).toBe(1);
       expect(receiver.received).toHaveLength(1);
       expect((await deliveriesOf(merchant.id)).map(row => row.status).sort()).toEqual(['delivered', 'dropped', 'pending']);
+    });
+  });
+
+  describe('history and resend (central)', () => {
+    let receiver: WebhookReceiver;
+
+    beforeAll(async () => {
+      receiver = await startWebhookReceiver();
+    });
+
+    afterAll(async () => {
+      await receiver.close();
+    });
+
+    it('lists the deliveries of a charge with their attempts, newest first, only for its merchant', async () => {
+      const { merchant } = await makeMerchant({ webhook_url: receiver.url() });
+      const { merchant: other } = await makeMerchant({ webhook_url: receiver.url() });
+      const charge = await makeCharge(merchant);
+      await makeCharge(other);
+      receiver.respondWith({ status: 500, body: 'nope' });
+
+      await confirmChargePayment(charge.id, { source: EChargeConfirmationSource.SIMULATION });
+      await deliverDueWebhooks();
+
+      const list = await listChargeDeliveries(merchant.id, charge.txid);
+      expect(list).toHaveLength(1);
+      expect(list[0]!.delivery).toMatchObject({ event: 'charge.paid', status: 'pending', attempts: 1 });
+      expect(list[0]!.attempts).toEqual([expect.objectContaining({ attempt: 1, status_code: 500, response_body: 'nope' })]);
+      expect(await listChargeDeliveries(other.id, charge.txid)).toEqual([]);
+    });
+
+    it('resends a dropped delivery as a new one with the same event id, to the current url', async () => {
+      const { merchant } = await makeMerchant({ webhook_url: 'http://old.example/hook' });
+      const charge = await makeCharge(merchant);
+      await confirmChargePayment(charge.id, { source: EChargeConfirmationSource.SIMULATION, webhook: { skip: true } });
+      const [dropped] = await deliveriesOf(merchant.id);
+      // O cliente corrigiu o endpoint antes de pedir o reenvio.
+      await db.execute(sql`update merchants set webhook_url = ${receiver.url()} where id = ${merchant.id}`);
+
+      const resent = await resendDelivery(dropped!.id);
+
+      expect(resent).toMatchObject({ status: 'pending', resent_from: dropped!.id, url: receiver.url(), event: 'charge.paid', attempts: 0 });
+      expect((resent.payload as any).id).toBe((dropped!.payload as any).id);
+      expect(await reloadDelivery(dropped!.id)).toMatchObject({ status: 'dropped' });
+
+      await deliverDueWebhooks();
+      const [request] = await receiver.waitFor(r => r.headers['x-webhook-delivery-id'] === resent.id);
+      expect(request!.headers['x-webhook-id']).toBe((dropped!.payload as any).id);
+    });
+
+    it('refuses to resend a pending delivery, and 404 for an unknown one', async () => {
+      const { merchant } = await makeMerchant({ webhook_url: receiver.url() });
+      const [pending] = await enqueueWebhook(db, merchant, EWebhookEvent.CHARGE_PAID, OPTIONS);
+
+      await expect(resendDelivery(pending!.id)).rejects.toMatchObject({ status: 409, code: 'webhook_not_resendable' });
+      await expect(resendDelivery('00000000-0000-4000-8000-000000000000')).rejects.toMatchObject({ status: 404 });
     });
   });
 });

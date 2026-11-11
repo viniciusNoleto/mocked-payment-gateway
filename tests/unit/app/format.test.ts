@@ -10,7 +10,7 @@ import {
   setFormatLocale,
 } from '~/composables/useFormat';
 
-const nbsp = (value: string) => value.replace(/ | /g, ' ');
+const nbsp = (value: string) => value.replace(/\u00a0|\u202f/g, ' ');
 
 describe('format', () => {
   afterEach(() => setFormatLocale('pt-BR'));

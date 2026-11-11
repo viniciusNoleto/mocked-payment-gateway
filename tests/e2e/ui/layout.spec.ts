@@ -87,14 +87,17 @@ test.describe('layout', () => {
     await themes.getByRole('radio', { name: 'Escuro' }).click();
     await expect(html).toHaveClass(/dark/);
     await expect(themes.getByRole('radio', { name: 'Escuro' })).toHaveAttribute('aria-checked', 'true');
-    const darkBackground = await page.locator('main').evaluate(element => getComputedStyle(element).backgroundColor);
+    // O fundo da página fica no invólucro do <main> (o <main> só rola e é transparente).
+    const sheet = page.locator('main').locator('..');
+    const darkBackground = await sheet.evaluate(element => getComputedStyle(element).backgroundColor);
+    expect(darkBackground).not.toBe('rgba(0, 0, 0, 0)');
 
     await page.reload();
     await expect(html).toHaveClass(/dark/);
 
     await themes.getByRole('radio', { name: 'Claro' }).click();
     await expect(html).not.toHaveClass(/dark/);
-    expect(await page.locator('main').evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(darkBackground);
+    expect(await sheet.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(darkBackground);
 
     await themes.getByRole('radio', { name: 'Sistema' }).click();
     await page.emulateMedia({ colorScheme: 'dark' });

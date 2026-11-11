@@ -15,7 +15,9 @@ A seed cria um merchant e mostra a `api_key` e o `webhook_secret` no terminal. P
 
 Outros comandos: `make up`, `make down`, `make logs`, `make db-migrate`, `make db-seed`, `make test`, `make test-e2e`, `make in-app`.
 
-Sem Docker: suba um Postgres, use `POSTGRES_HOST=localhost` e rode `npm install && npm run db:migrate && npm run db:seed && npm run dev`.
+Sem Docker: suba um Postgres, use `POSTGRES_HOST=localhost` e rode `npm install && npm run db:migrate && npm run db:seed && npm run dev`. A versão do Node está em `.nvmrc` (`nvm use`).
+
+> **Testes no host:** os testes (Vitest e Playwright) rodam fora do container e leem o mesmo `.env`, por isso o `.env.example` traz `POSTGRES_HOST=localhost` e a porta publicada em `POSTGRES_PORT`. O container do app não usa esses dois valores: o compose os sobrescreve pelo nome do serviço.
 
 > **Playground:** o worker entrega os webhooks das cobranças do playground no próprio gateway, em `NUXT_INTERNAL_BASE_URL` (padrão `http://127.0.0.1:3000`, a porta de dentro do container, não a `APP_PORT`).
 
@@ -23,12 +25,13 @@ Sem Docker: suba um Postgres, use `POSTGRES_HOST=localhost` e rode `npm install 
 
 ## Painel
 
-Abra `http://localhost:APP_PORT`. É uma central aberta (sem login, ligada por `NUXT_CENTRAL_ENABLED`) que vê todos os clientes:
+Abra `http://localhost:APP_PORT`. É uma central aberta (sem login, ligada por `NUXT_CENTRAL_ENABLED`) que vê todos os clientes. No código ela vem **desligada**; o `.env.example` a liga para o uso local, e o servidor avisa no log ao subir com ela ligada. Não exponha a porta fora da sua máquina ou rede de testes:
 
-- **Cobranças ao vivo** (`/`): as cobranças de todos os clientes, com o dono de cada uma, aparecendo assim que são criadas. Cada uma é uma moeda cujo aro é o prazo restante. Um clique em **Marcar como pago** simula o pagamento (sempre pelo valor exato); o detalhe mostra o copia e cola e permite perder, atrasar ou duplicar o webhook, expirar ou cancelar. Filtro por cliente em `?cliente=<id>`.
-- **Clientes** (`/clientes`): cria clientes (os sistemas que integram), mostra a API key uma única vez, gera nova API key ou novo segredo de webhook, edita a URL e os modos do webhook e configura os **cenários de simulação** de cada cliente.
+- **Cobranças ao vivo** (`/`): as cobranças de todos os clientes, com o dono de cada uma, aparecendo assim que são criadas. Cada uma é uma moeda cujo aro é o prazo restante. Um clique em **Marcar como pago** simula o pagamento (sempre pelo valor exato); o detalhe mostra o copia e cola, permite perder, atrasar ou duplicar o webhook, expirar ou cancelar, e lista os **webhooks da cobrança**: cada entrega com o status, as tentativas (HTTP devolvido, erro, duração) e a próxima tentativa, com **Reenviar** para as já resolvidas. Filtro por cliente em `?cliente=<id>`.
+- **Clientes** (`/clientes`): cria clientes (os sistemas que integram), mostra a API key uma única vez, gera nova API key ou novo segredo de webhook, edita a URL e os modos do webhook e configura os **cenários de simulação** de cada cliente (onde também se envia um Pix sem cobrança).
 - **Playground** (`/playground`): demonstra o fluxo completo de uma cobrança de um cliente. **Gerar cobrança** cria uma cobrança de valor aleatório e mostra o QR Code (gerado no navegador a partir do BR Code); ao lado ficam os dados dela e as ações de pagar e cancelar. A cobrança tem um webhook próprio (`charges.webhook_url`), que recebe só os eventos dela, no lugar do webhook do cliente: a tela só dá o pagamento como recebido quando o `charge.paid` chega lá. Valem os cenários de simulação do cliente (modo do payload, autenticação, perda, atraso, duplicatas).
 - **Documentação** (`/docs`): como funciona, integração passo a passo (curl, Node, Laravel), webhooks, simulação e a referência das rotas de integração. Os exemplos usam a URL do próprio gateway.
+- **Apresentação** (`/presentation`): tela de abertura animada para vídeo, fora da navegação e sem o layout do painel. `npm run demo:video` grava um vídeo de todas as telas (Playwright, banco `<POSTGRES_DB>_demo`, porta `DEMO_PORT`, padrão 3200) em `videos/`.
 
 Idioma (pt-BR, es-MX, en-US) e tema (claro, escuro, sistema) ficam na barra lateral e são guardados no navegador. Os textos estão em `app/locales/` e o conteúdo da documentação em `app/content/docs/`.
 
@@ -55,7 +58,7 @@ O navegador não recebe webhooks, então o painel ouve `GET /api/central/events`
 
 | Método | Rota | Descrição |
 | --- | --- | --- |
-| POST | `/api/charges` | Cria a cobrança. Aceita header `Idempotency-Key`. Corpo: `amount`, `expires_in` (s, padrão 1800), `txid?`, `description?`, `external_reference?`, `payer?`, `metadata?` |
+| POST | `/api/charges` | Cria a cobrança. Aceita header `Idempotency-Key` (mesma chave e mesmo corpo devolvem a original com `charge_replayed`; mesma chave com outro corpo é `422 idempotency_key_mismatch`). Corpo: `amount`, `expires_in` (s, padrão 1800), `txid?`, `description?`, `external_reference?`, `payer?`, `metadata?` |
 | GET | `/api/charges` | Lista. Filtros: `status`, `external_reference`, `from`, `to` |
 | GET | `/api/charges/:txid` | **Fonte da verdade**: status, `paid_at`, `e2e_id` e `qr_code` (o BR Code copia e cola; a imagem do QR Code é gerada pelo sistema do cliente) |
 | PATCH | `/api/charges/:txid/cancel` | Cancela uma cobrança pendente |
@@ -81,7 +84,7 @@ Status: `pending` → `paid` · `expired` · `cancelled`. A expiração é feita
 | Método | Rota | Descrição |
 | --- | --- | --- |
 | GET | `/api/me` | Merchant dono da API key (sem os cenários de simulação) |
-| GET | `/api/health` | Saúde do serviço e do banco |
+| GET | `/api/health` | Saúde: `status` `ok`, `degraded` (worker parado ou com erro, LISTEN caído) ou `down` (banco fora, HTTP 503), com o detalhe em `checks` |
 
 ### Central (interna, usada pelo painel)
 
@@ -97,8 +100,10 @@ Sem autenticação, ligadas por `NUXT_CENTRAL_ENABLED`. Não fazem parte da inte
 | GET/POST | `/api/central/charges` | Cobranças de todos os clientes (`status`, `merchant_id`) / cria uma cobrança de teste para um cliente (`auto_pay_after_seconds?`) |
 | GET | `/api/central/charges/stats` | Contagem por status e total aguardando (`merchant_id?`) |
 | GET | `/api/central/charges/:txid` | Uma cobrança, com o cliente dono e o Pix que a pagou (`pix`, ou `null`): quem pagou e de qual banco |
-| POST | `/api/central/charges/:txid/pay` · `/expire` · `/cancel` | Paga (pelo valor exato, com `webhook.mode`, `delay_seconds`, `duplicates`), expira ou cancela |
-| POST | `/api/central/pix` | Pix sem cobrança para um cliente (`merchant_id`, `amount`) |
+| GET | `/api/central/charges/:txid/webhooks` | As entregas de webhook da cobrança, com as tentativas (status HTTP, corpo da resposta, erro, duração) |
+| POST | `/api/central/webhooks/:delivery_id/resend` | Reenvia uma entrega resolvida (perdida, falha ou entregue) como entrega nova do mesmo evento, para a URL atual; pendente responde `409 webhook_not_resendable` |
+| POST | `/api/central/charges/:txid/pay` · `/expire` · `/cancel` | Paga (pelo valor exato, com `payer?` e `webhook: { mode, delay_seconds, duplicates }`), expira ou cancela |
+| POST | `/api/central/pix` | Pix sem cobrança para um cliente (`merchant_id`, `amount`, `payer?`, `info_payer?`, `webhook?`) |
 | GET | `/api/central/events` | Server-Sent Events de todos os clientes |
 | POST | `/api/central/playground/charges` | Playground: cobrança de valor aleatório para um cliente (`merchant_id`), com webhook próprio |
 | GET | `/api/central/playground/charges/:txid` | Playground: a cobrança (com o Pix que a pagou), a URL do webhook dela e os webhooks já recebidos |
@@ -118,21 +123,26 @@ Eventos: `charge.paid`, `charge.expired`, `charge.cancelled` e `pix.received` (P
 }
 ```
 
-No modo `minimal`, `data` traz só `{ "txid": "…" }` e o merchant precisa consultar `GET /api/charges/:txid`, como em alguns PSPs reais.
+No modo `minimal`, `data` traz só `{ "txid": "…" }` (no `pix.received`, `{ "e2e_id": "…" }`) e o merchant precisa consultar `GET /api/charges/:txid` (ou `GET /api/received/:e2e_id`), como em alguns PSPs reais.
 
 Headers: `X-Webhook-Id` (id do evento, igual entre duplicatas e retentativas), `X-Webhook-Delivery-Id`, `X-Webhook-Event`, `X-Webhook-Attempt`, `X-Webhook-Timestamp` e:
 
-- `auth_mode = hmac`: `X-Signature` = HMAC-SHA256 em hex do **corpo cru**, com o `webhook_secret`.
+- `auth_mode = hmac`: `X-Webhook-Signature: t=<unix>,v1=<hex>`, com `v1` = HMAC-SHA256 de `"<t>.<corpo cru>"` com o `webhook_secret` (o formato do Stripe). Como o `t` está dentro da assinatura, o merchant recusa webhooks com `t` a mais de 5 minutos do relógio dele e um webhook capturado não pode ser reenviado depois (replay). O `X-Signature` (HMAC só do corpo) continua saindo por compatibilidade, mas não protege contra replay.
 - `auth_mode = token`: `X-Webhook-Token` = o próprio `webhook_secret`.
 
 Verificação no merchant (Node):
 
 ```ts
-const expected = createHmac('sha256', process.env.PIX_WEBHOOK_SECRET!).update(rawBody).digest('hex');
-if (!timingSafeEqual(Buffer.from(expected), Buffer.from(req.headers['x-signature'] ?? ''))) return res.status(401).end();
+const parts = Object.fromEntries(String(req.headers['x-webhook-signature'] ?? '').split(',').map(p => p.split('=', 2)));
+const t = Number(parts.t);
+const expected = createHmac('sha256', process.env.PIX_WEBHOOK_SECRET!).update(`${t}.`).update(rawBody).digest('hex');
+const fresh = Number.isInteger(t) && Math.abs(Date.now() / 1000 - t) <= 300;
+if (!fresh || !safeEqual(expected, String(parts.v1 ?? ''))) return res.status(401).end();
 ```
 
-Qualquer resposta `2xx` conta como entregue. Fora disso (ou timeout de `NUXT_WEBHOOK_TIMEOUT_MS`), o gateway tenta de novo seguindo `NUXT_WEBHOOK_RETRY_SCHEDULE` (padrão: 10s, 30s, 1min, 5min, 15min, 30min, 1h, 2h, 4h, 8h). Esgotadas as tentativas, a entrega fica `failed` e o pagamento só é achado pela reconciliação.
+Destinos de webhook em endereço link-local (como o metadado de nuvem `169.254.169.254`), não especificado ou multicast são recusados no cadastro (`webhook_url_blocked`) e, se um nome passar a resolver para eles, a entrega falha sem ser feita (`blocked_destination`). Loopback e redes privadas continuam liberados, porque o sistema do cliente costuma rodar na mesma máquina.
+
+Qualquer resposta `2xx` conta como entregue. Fora disso (ou timeout de `NUXT_WEBHOOK_TIMEOUT_MS`), o gateway tenta de novo seguindo `NUXT_WEBHOOK_RETRY_SCHEDULE` (padrão: 10s, 30s, 1min, 5min, 15min, 30min, 1h, 2h, 4h, 8h). Esgotadas as tentativas, a entrega fica `failed` e o pagamento só é achado pela reconciliação (ou por um reenvio pela central). O histórico de entregas, tentativas e o que o playground recebeu é apagado pelo worker depois de `NUXT_RETENTION_DAYS` (padrão 30); entregas pendentes, cobranças e Pix nunca são apagados.
 
 ## Simulação
 
@@ -195,18 +205,18 @@ server/
 ├── domain/       # regras: cobranças, pagamentos, Pix, webhooks, tempo real, worker
 ├── schemas/      # schemas Zod compartilhados entre rotas
 ├── utils/        # envelope de resposta, auth, validação, cripto, utilidades Pix (BR Code, ids)
-├── plugins/      # worker em processo
+├── plugins/      # worker em processo e ouvinte do LISTEN/NOTIFY (tempo real)
 └── db/           # schema Drizzle, migrations e seed
 shared/
 ├── types/        # envelope, paginação, payloads
 └── resources/    # models (I{Recurso}) e enums (E{Nome}) usados pelo back e pelo front
 app/
-├── pages/        # / (cobranças ao vivo), /clientes e /docs/*
+├── pages/        # / (cobranças ao vivo), /clientes, /playground, /docs/* e /presentation
 ├── locales/      # textos do painel em pt-br, es-mx e en-us
 ├── content/docs/ # conteúdo da documentação nos três idiomas
-├── components/   # ui/ (shadcn-vue), app/ (casca, moeda, preferências), charges/, clients/, docs/
-├── composables/  # idioma, stream ao vivo, ações de cobrança, formatação
+├── components/   # ui/ (shadcn-vue), app/ (casca, moeda, preferências), charges/, clients/, docs/, playground/, presentation/
+├── composables/  # idioma, stream ao vivo (painel e playground), ações de cobrança, formatação
 ├── utils/        # appClient (fetch das rotas da central), gatewayStream (SSE)
-├── plugins/      # TanStack Vue Query, token do appClient
+├── plugins/      # TanStack Vue Query
 └── resources/    # services por recurso, um arquivo por endpoint
 ```

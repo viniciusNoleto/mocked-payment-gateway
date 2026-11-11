@@ -37,7 +37,7 @@ Gateway Pix mockado em Nuxt 4 (Nitro + h3 v1), Postgres e Drizzle. Visão geral,
 
 ## Comandos
 
-`npm run typecheck`, `npm test` (Vitest: `unit` + `domain`), `npm run test:e2e` (Playwright), `npm run db:generate` (após mudar o schema), `npm run db:migrate`.
+`npm run lint` (ESLint via `@nuxt/eslint`, sem regras de formatação), `npm run typecheck`, `npm test` (Vitest: `unit` + `domain`), `npm run test:e2e` (Playwright), `npm run db:generate` (após mudar o schema), `npm run db:migrate`.
 
 ## Testes
 

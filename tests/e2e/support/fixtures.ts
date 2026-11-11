@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { IWebhookDelivery } from '#shared/resources/webhook-delivery/models/WebhookDelivery';
 import { test as base, expect, type APIRequestContext, type APIResponse } from '@playwright/test';
 import type { ICentralMerchant, IMerchantWithCredentials } from '#shared/resources/merchant/models/Merchant';
 import type { ICentralCharge, ICentralChargeDetail, ICharge } from '#shared/resources/charge/models/Charge';
@@ -50,6 +51,9 @@ export function central(request: APIRequestContext) {
     },
     getCharge: async (txid: string) => (await envelope<ICentralChargeDetail>(await request.get(`/api/central/charges/${txid}`))).data,
     pay: (txid: string, data: Record<string, unknown> = {}) => request.post(`/api/central/charges/${txid}/pay`, { data }),
+    /** Entregas de webhook da cobrança, com as tentativas: o estado do outbox, sem esperar o relógio. */
+    webhooks: async (txid: string) => (await envelope<IWebhookDelivery[]>(await request.get(`/api/central/charges/${txid}/webhooks`))).data,
+    resend: (deliveryId: string) => request.post(`/api/central/webhooks/${deliveryId}/resend`, { data: {} }),
   };
 }
 
@@ -116,6 +120,7 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
+  // eslint-disable-next-line no-empty-pattern -- o Playwright exige a desestruturação no primeiro argumento.
   receiver: async ({}, use) => {
     const receiver = await startWebhookReceiver();
     await use(receiver);

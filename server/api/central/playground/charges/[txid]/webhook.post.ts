@@ -9,7 +9,7 @@ import { EApiCode } from '#shared/constants/apiCode';
 export default defineCentralHandler(async (event) => {
   const received = await receivePlaygroundWebhook(getRouterParam(event, 'txid')!, {
     rawBody: (await readRawBody(event, 'utf8')) ?? '',
-    signature: getHeader(event, 'x-signature'),
+    signature: getHeader(event, 'x-webhook-signature'),
     token: getHeader(event, 'x-webhook-token'),
     deliveryId: getHeader(event, 'x-webhook-delivery-id'),
     attempt: getHeader(event, 'x-webhook-attempt'),

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { sql } from 'drizzle-orm';
 import { Client } from 'pg';
-import type { DbExecutor } from '../utils/db';
+import { postgresConnectionConfig, type DbExecutor } from '../utils/db';
 import type { ERealtimeEvent } from '#shared/resources/realtime/enums/RealtimeEvent';
 import type { IRealtimeData, IRealtimeMessage } from '#shared/resources/realtime/models/RealtimeMessage';
 import type { IPlaygroundMessage } from '#shared/resources/playground/models/PlaygroundMessage';
@@ -18,8 +18,21 @@ const RECONNECT_DELAY_MS = 2_000;
 /** Canal do bus que recebe os eventos de todos os merchants (a central). */
 const ALL = '*';
 
+/**
+ * Cada stream SSE aberto é um listener. O teto não limita conexões: só faz o Node avisar (MaxListenersExceededWarning)
+ * se os listeners se acumularem, o sinal de um stream que fechou sem se desinscrever.
+ */
+const MAX_LISTENERS_PER_CHANNEL = 500;
+
 const bus = new EventEmitter();
-bus.setMaxListeners(0);
+bus.setMaxListeners(MAX_LISTENERS_PER_CHANNEL);
+
+/** Se a conexão do LISTEN está de pé, para o health check. */
+let listening = false;
+
+export function realtimeListenerStatus(): { listening: boolean } {
+  return { listening };
+}
 
 /**
  * Publica um evento para os painéis conectados. Chamado dentro da transação que mudou o estado:
@@ -80,13 +93,7 @@ export function startRealtimeListener(): () => Promise<void> {
   };
 
   const connect = async () => {
-    const current = new Client({
-      host: process.env.POSTGRES_HOST,
-      port: Number(process.env.POSTGRES_PORT),
-      user: process.env.POSTGRES_USER,
-      password: process.env.POSTGRES_PASSWORD,
-      database: process.env.POSTGRES_DB,
-    });
+    const current = new Client(postgresConnectionConfig());
 
     current.on('notification', ({ channel, payload }) => {
       if (!payload) return;
@@ -109,6 +116,13 @@ export function startRealtimeListener(): () => Promise<void> {
     current.on('error', (error) => {
       console.error('[realtime]', error.message);
       current.end().catch(() => {});
+    });
+
+    // Toda queda termina em `end`, com ou sem `error` antes (o Postgres reiniciou, a conexão foi encerrada
+    // pelo servidor). Reconectar só no `error` deixava o painel surdo para sempre em parte desses casos.
+    current.on('end', () => {
+      if (client === current) client = null;
+      listening = false;
       scheduleReconnect();
     });
 
@@ -117,6 +131,7 @@ export function startRealtimeListener(): () => Promise<void> {
       await current.query(`LISTEN ${CHANNEL}`);
       await current.query(`LISTEN ${PLAYGROUND_CHANNEL}`);
       client = current;
+      listening = true;
     } catch (error) {
       console.error('[realtime]', error instanceof Error ? error.message : error);
       current.end().catch(() => {});
@@ -128,6 +143,7 @@ export function startRealtimeListener(): () => Promise<void> {
 
   return async () => {
     stopped = true;
+    listening = false;
     if (retry) clearTimeout(retry);
     await client?.end().catch(() => {});
   };
