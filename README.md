@@ -220,3 +220,11 @@ app/
 ├── plugins/      # TanStack Vue Query
 └── resources/    # services por recurso, um arquivo por endpoint
 ```
+
+## Licença
+
+Distribuído sob a licença [MIT](LICENSE): pode usar, copiar, modificar e distribuir, inclusive comercialmente, desde que o aviso de copyright e a licença acompanhem as cópias do código.
+
+### Um pedido pessoal
+
+Manter o rodapé "Criado por..." **não** é exigência da licença, e você pode removê-lo. Mesmo assim, se este projeto te poupou tempo ou ajudou no seu trabalho, eu ficaria grato se você mantivesse o link para o meu [LinkedIn](https://www.linkedin.com/in/vin%C3%ADcius-nol%C3%AAto-de-ara%C3%BAjo/) na sua versão, ou desse o crédito de outra forma. É um gesto pequeno que significa muito para mim. Obrigado!

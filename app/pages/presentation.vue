@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
 
     <!-- A cena: a moeda da cobrança e o recibo que acompanha -->
     <section
-      class="relative flex flex-col items-center justify-center gap-[clamp(20px,3.5vh,44px)] px-4 pt-6 pb-14 sm:px-8 lg:py-8"
+      class="relative flex flex-col items-center justify-center gap-[clamp(20px,3.5dvh,44px)] px-4 pt-6 pb-14 sm:px-8 lg:py-8"
       :aria-label="m.presentation.charge"
     >
       <button
@@ -300,7 +300,7 @@ onBeforeUnmount(() => {
 
 @media (min-width: 1024px) {
   .headline {
-    font-size: min(5.5vw, 16vh);
+    font-size: min(5.5vw, 16dvh);
   }
 }
 
@@ -340,7 +340,7 @@ onBeforeUnmount(() => {
 }
 
 .coin-stage {
-  width: clamp(200px, min(44vh, 34vw), 500px);
+  width: clamp(200px, min(44dvh, 34vw), 500px);
   perspective: 1400px;
   transition: transform 200ms ease;
 }
